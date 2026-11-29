@@ -20,8 +20,8 @@ import wave
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import numpy as np  # noqa: E402
-import websockets  # noqa: E402
+import numpy as np
+import websockets
 
 APP_WS = "ws://127.0.0.1:8090/ws"
 SAMPLE_RATE = 16000
@@ -51,7 +51,7 @@ def write_wav(path, seconds_voice: float, seconds_silence: float) -> None:
 async def wait_for(port, what):
     for _ in range(100):
         try:
-            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            _reader, writer = await asyncio.open_connection("127.0.0.1", port)
             writer.close()
             return
         except OSError:
@@ -71,8 +71,18 @@ async def test_dedicated_close_stops_app():
     period (page reload / quick reopen) must abort the shutdown."""
     port = 8091
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.main:app",
-         "--host", "127.0.0.1", "--port", str(port), "--log-level", "warning"],
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         env={
@@ -101,11 +111,11 @@ async def test_dedicated_close_stops_app():
         #    dedicated browser window had been closed.
         try:
             rc = proc.wait(timeout=15)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
             proc.kill()
             raise AssertionError(
                 "app did not stop after the last browser connection closed"
-            )
+            ) from exc
         print(f"dedicated app stopped after browser close (rc={rc})")
     finally:
         if proc.poll() is None:
@@ -118,8 +128,18 @@ async def test_dedicated_close_stops_app():
 
 async def main():
     proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app.main:app",
-         "--host", "127.0.0.1", "--port", "8090", "--log-level", "warning"],
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8090",
+            "--log-level",
+            "warning",
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         env={
@@ -134,9 +154,7 @@ async def main():
 
         async with websockets.connect(APP_WS) as ws:
             # 1. start session (model is validated against MODEL_NAMES)
-            await ws.send(json.dumps(
-                {"type": "start", "model": "turbo", "language": "en"}
-            ))
+            await ws.send(json.dumps({"type": "start", "model": "turbo", "language": "en"}))
             status = None
             deadline = time.time() + 10
             while time.time() < deadline:
@@ -147,8 +165,7 @@ async def main():
                 status = msg
                 if msg.get("status") == "connected":
                     break
-            assert status and status.get("status") == "connected", \
-                "expected connected status"
+            assert status and status.get("status") == "connected", "expected connected status"
 
             # 2. stream ~2s of speech then ~2s of silence to complete a
             #    segment (needs >=1.5s speech and ~2s trailing silence).
@@ -162,7 +179,7 @@ async def main():
             while replies < 1 and time.time() < deadline:
                 try:
                     raw = await asyncio.wait_for(ws.recv(), 1.0)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 msg = json.loads(raw)
                 if msg.get("type") in ("status", "error", "warning"):
@@ -178,8 +195,9 @@ async def main():
                     )
                     assert msg.get("is_final") is True, "expected final transcript"
                     assert msg.get("language"), "missing language field"
-                    assert isinstance(msg.get("duration"), (int, float)) and msg["duration"] > 0, \
+                    assert isinstance(msg.get("duration"), (int, float)) and msg["duration"] > 0, (
                         "missing/invalid duration field"
+                    )
                     assert "vad_removed" in msg, "missing vad_removed field"
                     assert isinstance(msg.get("ts"), int), "missing ts field"
             assert replies >= 1, "no transcript replies received"
@@ -188,10 +206,9 @@ async def main():
             #     and translate enabled (fallback translator is faked via
             #     WHISPER_LIVE_TRANSLATE_MODEL), so a {"type": "translation"}
             #     message with the same ts must follow the segment message.
-            await ws.send(json.dumps(
-                {"type": "start", "model": "turbo", "language": "zh",
-                 "translate": True}
-            ))
+            await ws.send(
+                json.dumps({"type": "start", "model": "turbo", "language": "zh", "translate": True})
+            )
             deadline = time.time() + 10
             connected = False
             while time.time() < deadline:
@@ -215,7 +232,7 @@ async def main():
             while translation is None and time.time() < deadline:
                 try:
                     raw = await asyncio.wait_for(ws.recv(), 1.0)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 msg = json.loads(raw)
                 if msg.get("type") in ("status", "error", "warning"):
@@ -229,16 +246,13 @@ async def main():
             assert segment_ts is not None, "no segment message received"
             assert translation is not None, "no translation follow-up received"
             print("translation:", translation)
-            assert translation.get("ts") == segment_ts, \
-                "translation ts does not match its segment"
+            assert translation.get("ts") == segment_ts, "translation ts does not match its segment"
 
             # 2c. file mode: decode + segment + stream, then file_done
             wav_path = os.path.join(tempfile.gettempdir(), "whisper-live-smoke.wav")
             write_wav(wav_path, 2.0, 2.0)
             try:
-                await ws.send(json.dumps(
-                    {"type": "start", "model": "turbo", "language": "en"}
-                ))
+                await ws.send(json.dumps({"type": "start", "model": "turbo", "language": "en"}))
                 deadline = time.time() + 10
                 connected = False
                 while time.time() < deadline:
@@ -258,7 +272,7 @@ async def main():
                 while file_done is None and time.time() < deadline:
                     try:
                         raw = await asyncio.wait_for(ws.recv(), 1.0)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         continue
                     msg = json.loads(raw)
                     if msg.get("type") in ("status", "error", "warning"):
@@ -277,9 +291,7 @@ async def main():
                 assert file_done.get("duration_s", 0) > 0, "missing duration_s"
 
                 # 2d. file mode error path: nonexistent path
-                await ws.send(json.dumps(
-                    {"type": "file", "path": "/nonexistent/nope.wav"}
-                ))
+                await ws.send(json.dumps({"type": "file", "path": "/nonexistent/nope.wav"}))
                 deadline = time.time() + 10
                 got_error = False
                 while time.time() < deadline:
@@ -299,9 +311,9 @@ async def main():
             assert status.get("status") == "idle", "expected idle status"
 
             # 4. error path: unknown model name
-            await ws.send(json.dumps(
-                {"type": "start", "model": "nonexistent-model", "language": "auto"}
-            ))
+            await ws.send(
+                json.dumps({"type": "start", "model": "nonexistent-model", "language": "auto"})
+            )
             err = json.loads(await asyncio.wait_for(ws.recv(), 15))
             print("bad model reply:", err)
             assert err.get("type") == "error", "expected error for bad model"
@@ -322,4 +334,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-

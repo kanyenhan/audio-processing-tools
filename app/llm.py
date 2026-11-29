@@ -12,8 +12,12 @@ from __future__ import annotations
 import json
 import re
 import urllib.request
+from typing import Any, Literal
 
 from fastapi import HTTPException
+
+#: LLM actions supported by the advanced panel.
+LLMAction = Literal["summarize", "translate", "custom"]
 
 #: Target-language names for the LLM prompts.  Mirrors the codes of the
 #: UI language dropdowns; zh maps to Traditional Chinese to match the
@@ -51,13 +55,17 @@ LLM_LANGUAGES = {
 }
 
 
-def llm_prompt(action: str, language: str, custom_prompt: str = "") -> str:
+def llm_prompt(action: LLMAction, language: str, custom_prompt: str = "") -> str:
     """Build the system prompt for an LLM post-processing action.
-    language is a UI language code or auto: summarize writes in the
+
+    ``language`` is a UI language code or "auto": summarize writes in the
     chosen language (auto = the language of the transcription), translate
-    targets the chosen language (auto = English, the historical
-    default). custom uses the user's prompt verbatim (they fully control
-    the instruction, including the language)."""
+    targets the chosen language (auto = English, the historical default).
+    ``custom`` uses the user's prompt verbatim (they fully control the
+    instruction, including the language).
+
+    Raises HTTPException(400) for an unknown language code (other than "auto").
+    """
     if action == "custom":
         return custom_prompt
     if language == "auto":
@@ -65,6 +73,8 @@ def llm_prompt(action: str, language: str, custom_prompt: str = "") -> str:
         if action == "translate":
             target = "English"
     else:
+        if language not in LLM_LANGUAGES:
+            raise HTTPException(status_code=400, detail=f"Unknown language {language!r}.")
         target = LLM_LANGUAGES[language]
     if action == "summarize":
         return (
@@ -85,15 +95,13 @@ def normalize_llm_base_url(url: str) -> str:
     """Validate/normalize the OpenAI-compatible API base URL (e.g. .../v1)."""
     base = (url or "").strip().rstrip("/")
     if not re.match(r"^https?://", base, re.IGNORECASE):
-        raise HTTPException(
-            status_code=400, detail="LLM URL must start with http:// or https://."
-        )
+        raise HTTPException(status_code=400, detail="LLM URL must start with http:// or https://.")
     return base
 
 
 def http_json(
-    method: str, url: str, payload: dict | None = None, timeout: float = 10.0
-) -> dict:
+    method: str, url: str, payload: dict[str, Any] | None = None, timeout: float = 10.0
+) -> dict[str, Any]:
     """Blocking JSON request (always run via asyncio.to_thread).  Stdlib
     urllib only - no extra dependency for talking to a local LLM server."""
     data = json.dumps(payload).encode("utf-8") if payload is not None else None

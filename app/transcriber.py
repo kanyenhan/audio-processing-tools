@@ -19,14 +19,21 @@ https://simonlermen.substack.com/p/run-local-speech-to-text-transcription :
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import re
 import threading
+from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from whisper_ctranslate2.transcribe import Transcribe, TranscriptionOptions
+
+if TYPE_CHECKING:  # avoid a hard import of the OpenCC package at module load
+    from opencc import OpenCC
 
 log = logging.getLogger("whisper-live")
 
@@ -36,25 +43,47 @@ DEFAULT_DEVICE = "cpu"  # macOS Apple Silicon: CTranslate2 uses Accelerate
 DEFAULT_CPU_THREADS = 8
 
 #: Cache models under the repo's .cache/whisper-ctranslate2 (gitignored).
-MODEL_CACHE_DIR = str(
-    Path(__file__).resolve().parent.parent / ".cache" / "whisper-ctranslate2"
-)
-
-_FAKE = os.environ.get("WHISPER_LIVE_FAKE_TRANSCRIBER", "").lower() in (
-    "1", "true", "yes",
-)
+MODEL_CACHE_DIR = str(Path(__file__).resolve().parent.parent / ".cache" / "whisper-ctranslate2")
 
 #: Whisper's turbo (large-v3-turbo) dropped the translation decoder, so it
 #: only supports transcribe — its translate task silently returns empty text.
 #: When set, this model is used (lazily loaded, shared) for the translate
 #: pass instead, e.g. WHISPER_LIVE_TRANSLATE_MODEL=large-v3.
-TRANSLATE_FALLBACK_MODEL = os.environ.get(
-    "WHISPER_LIVE_TRANSLATE_MODEL", ""
-).strip()
+TRANSLATE_FALLBACK_MODEL = os.environ.get("WHISPER_LIVE_TRANSLATE_MODEL", "").strip()
+
+#: Whisper rarely emits punctuation on its own; an initial prompt nudges the
+#: output to include full-width Chinese punctuation when the language is zh
+#: (kept in Traditional to match the s2t-converted transcript).  The prompt
+#: is conditional in its own wording, so it is safe to send for every
+#: language, including auto-detect.
+INITIAL_PROMPT = (
+    "如果語言是中文(zh)，請用全形標點符號，例如：，。：「」！？等，不使用半形標點如：,.:!?[]"
+)
+
+#: Fake-mode words used to produce deterministic mock transcriptions.
+_FAKE_WORDS = ["this", "is", "a", "mock", "transcription", "from", "the", "test"]
+
+
+def is_fake() -> bool:
+    """Whether the fake transcriber is active (WHISPER_LIVE_FAKE_TRANSCRIBER).
+
+    Read from the environment on every call (not cached at import time) so
+    tests can toggle it without re-importing this module.
+    """
+    return os.environ.get("WHISPER_LIVE_FAKE_TRANSCRIBER", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
 
 
 def can_translate(model: str) -> bool:
-    """Whether ``model`` supports the Whisper translate task (turbo does not)."""
+    """Whether ``model`` supports the Whisper translate task.
+
+    Heuristic: turbo models dropped the translation decoder, so any model
+    whose name contains "turbo" is treated as transcribe-only.  Other models
+    (e.g. large-v3) are assumed to support translate.
+    """
     return "turbo" not in model.lower()
 
 
@@ -64,8 +93,21 @@ def translation_available(model: str) -> bool:
     return can_translate(model) or bool(TRANSLATE_FALLBACK_MODEL)
 
 
-_FAKE_WORDS = ["this", "is", "a", "mock", "transcription", "from", "the", "test"]
-_fake_counter = 0
+class _FakeState:
+    """Deterministic fake-mode counter (encapsulated, not a module global)."""
+
+    def __init__(self) -> None:
+        self.counter = 0
+
+    def next_word(self) -> str:
+        self.counter += 1
+        return _FAKE_WORDS[self.counter % len(_FAKE_WORDS)]
+
+    def next_translation(self) -> str:
+        return f"[en] fake translation #{self.counter}"
+
+
+_fake_state = _FakeState()
 
 
 def _parse_timestamp(value: str) -> float:
@@ -91,32 +133,22 @@ class _VadLogHandler(logging.Handler):
             return
         match = re.search(r"(\d+(?::\d+)*\.\d+)", record.getMessage())
         if match:
-            try:
+            with contextlib.suppress(ValueError):
                 _vad_capture.vad_removed = _parse_timestamp(match.group(1))
-            except ValueError:
-                pass
 
 
-_s2t_converter: "OpenCC | None" = None
-_s2t_lock = threading.Lock()
-
-
-def _get_s2t() -> "OpenCC":
+@lru_cache(maxsize=1)
+def _get_s2t() -> OpenCC:
     """Lazily create the shared Simplified -> Traditional OpenCC converter.
 
     Created on first use (and only for zh segments) so importing this module
     or running in fake-transcriber mode never pays the initialization cost.
-    OpenCC converters are read-only after construction, so sharing one
-    instance across inference worker threads is safe.
+    ``lru_cache`` is thread-safe, so sharing one instance across inference
+    worker threads is safe (OpenCC converters are read-only after construction).
     """
-    global _s2t_converter
-    if _s2t_converter is None:
-        with _s2t_lock:
-            if _s2t_converter is None:
-                from opencc import OpenCC  # opencc-python-reimplemented
+    from opencc import OpenCC  # opencc-python-reimplemented
 
-                _s2t_converter = OpenCC("s2t")
-    return _s2t_converter
+    return OpenCC("s2t")
 
 
 def to_traditional(text: str, language: str | None) -> str:
@@ -142,12 +174,17 @@ if not any(isinstance(h, _VadLogHandler) for h in _whisper_logger.handlers):
 _whisper_logger.setLevel(logging.INFO)
 
 
-#: Whisper rarely emits punctuation on its own; an initial prompt nudges the
-#: output to include full-width Chinese punctuation when the language is zh
-#: (kept in Traditional to match the s2t-converted transcript).  The prompt
-#: is conditional in its own wording, so it is safe to send for every
-#: language, including auto-detect.
-INITIAL_PROMPT = "如果語言是中文(zh)，請用全形標點符號，例如：，。：「」！？等，不使用半形標點如：,.:!?[]"
+@contextlib.contextmanager
+def vad_capture() -> Iterator[None]:
+    """Reset the thread-local VAD capture before inference.
+
+    Read the captured value afterwards via ``_vad_capture.vad_removed``
+    (None when the VAD filter did not log a removal).  The handler writes
+    to thread-local storage, so this must be entered on the same thread that
+    runs inference.
+    """
+    _vad_capture.vad_removed = None
+    yield
 
 
 def live_options() -> TranscriptionOptions:
@@ -172,8 +209,8 @@ def live_options() -> TranscriptionOptions:
         suppress_tokens=[-1],
         word_timestamps=False,
         print_colors=False,
-        prepend_punctuations='"' '‘“¿([{-',
-        append_punctuations='"' ".。,，!！?？:：”)]}、",
+        prepend_punctuations='"‘“¿([{-',
+        append_punctuations='".。,，!！?？:：”)]}、',
         hallucination_silence_threshold=None,
         vad_filter=True,
         vad_threshold=None,
@@ -182,7 +219,6 @@ def live_options() -> TranscriptionOptions:
         vad_min_silence_duration_ms=900,
         multilingual=True,
     )
-
 
 
 class LocalTranscriber:
@@ -215,28 +251,31 @@ class LocalTranscriber:
         """Load (and if needed download) the model.  Idempotent."""
         if self.ready:
             return
-        if _FAKE:
+        if is_fake():
             log.warning("Fake transcriber active (WHISPER_LIVE_FAKE_TRANSCRIBER)")
             self._fake_ready = True
             return
         log.info(
             "Loading whisper-ctranslate2 model %r (device=%s, compute_type=%s, "
             "cache=%s)… first run downloads it from Hugging Face",
-            self.model, self.device, self.compute_type, self.cache_dir,
+            self.model,
+            self.device,
+            self.compute_type,
+            self.cache_dir,
         )
         await asyncio.to_thread(self._load_sync)
 
     def _load_sync(self) -> None:
         os.makedirs(self.cache_dir, exist_ok=True)
         self._transcribe = Transcribe(
-            self.model,
-            self.device,
-            0,          # device_index
-            self.compute_type,
-            self.cpu_threads,
-            self.cache_dir,
-            self.local_files_only,
-            False,      # batched
+            model_path=self.model,
+            device=self.device,
+            device_index=0,
+            compute_type=self.compute_type,
+            threads=self.cpu_threads,
+            cache_directory=self.cache_dir,
+            local_files_only=self.local_files_only,
+            batched=False,
         )
         log.info("Model %r ready", self.model)
 
@@ -256,9 +295,7 @@ class LocalTranscriber:
         async with self._lock:
             return await asyncio.to_thread(self._infer_sync, audio, language)
 
-    async def translate(
-        self, language: str | None, audio: np.ndarray
-    ) -> str | None:
+    async def translate(self, language: str | None, audio: np.ndarray) -> str | None:
         """Run the translate-to-English pass for one segment with this model.
 
         Independent of :meth:`transcribe` (separate lock; possibly a
@@ -276,40 +313,38 @@ class LocalTranscriber:
             return await asyncio.to_thread(self._translate_sync, audio)
 
     def _infer_sync(self, audio: np.ndarray, language: str | None) -> dict:
-        global _fake_counter
         duration = round(len(audio) / 16000.0, 3)
-        if _FAKE:
-            _fake_counter += 1
+        if is_fake():
             return {
-                "text": f"{_FAKE_WORDS[_fake_counter % len(_FAKE_WORDS)]} ",
+                "text": f"{_fake_state.next_word()} ",
                 "language": language if language and language != "auto" else None,
                 "duration": duration,
                 "vad_removed": None,
             }
-        assert self._transcribe is not None, "model not loaded"
-        _vad_capture.vad_removed = None
-        lang = language if language and language != "auto" else None
-        result = self._transcribe.inference(
-            audio=audio.flatten().astype("float32"),
-            task="transcribe",
-            language=lang,
-            verbose=False,
-            live=True,
-            options=live_options(),
-        )
+        if self._transcribe is None:
+            raise RuntimeError("Model not loaded; call ensure_loaded() first.")
+        with vad_capture():
+            lang = language if language and language != "auto" else None
+            result = self._transcribe.inference(
+                audio=audio.flatten().astype("float32"),
+                task="transcribe",
+                language=lang,
+                verbose=False,
+                live=True,
+                options=live_options(),
+            )
         return {
-            "text": to_traditional(
-                (result.get("text") or "").strip(), result.get("language")
-            ),
+            "text": to_traditional((result.get("text") or "").strip(), result.get("language")),
             "language": result.get("language") or lang,
             "duration": duration,
             "vad_removed": getattr(_vad_capture, "vad_removed", None),
         }
 
     def _translate_sync(self, audio: np.ndarray) -> str | None:
-        if _FAKE:
-            return f"[en] fake translation #{_fake_counter}"
-        assert self._transcribe is not None, "model not loaded"
+        if is_fake():
+            return _fake_state.next_translation()
+        if self._transcribe is None:
+            raise RuntimeError("Model not loaded; call ensure_loaded() first.")
         # No initial prompt here: the Chinese punctuation prompt is only
         # useful for the transcribe pass and pulls the translate output back
         # toward Chinese.
@@ -324,11 +359,11 @@ class LocalTranscriber:
         return (translated.get("text") or "").strip() or None
 
 
-_fallback_translator: "LocalTranscriber | None" = None
+_fallback_translator: LocalTranscriber | None = None
 _fallback_lock = asyncio.Lock()
 
 
-async def get_fallback_translator() -> "LocalTranscriber | None":
+async def get_fallback_translator() -> LocalTranscriber | None:
     """Lazily load the WHISPER_LIVE_TRANSLATE_MODEL translator (shared).
 
     Returns None when the fallback is not configured, in which case callers
@@ -343,13 +378,10 @@ async def get_fallback_translator() -> "LocalTranscriber | None":
         async with _fallback_lock:
             if _fallback_translator is None:
                 log.info(
-                    "Loading fallback translation model %r "
-                    "(WHISPER_LIVE_TRANSLATE_MODEL)",
+                    "Loading fallback translation model %r (WHISPER_LIVE_TRANSLATE_MODEL)",
                     TRANSLATE_FALLBACK_MODEL,
                 )
-                _fallback_translator = LocalTranscriber(
-                    model=TRANSLATE_FALLBACK_MODEL
-                )
+                _fallback_translator = LocalTranscriber(model=TRANSLATE_FALLBACK_MODEL)
                 await _fallback_translator.ensure_loaded()
     return _fallback_translator
 

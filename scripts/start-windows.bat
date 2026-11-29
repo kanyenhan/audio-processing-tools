@@ -1,8 +1,8 @@
 @echo off
 rem ============================================================
 rem  Start Whisper Live Transcriber (Windows).
-rem  1. create .venv (if missing)
-rem  2. install requirements
+rem  1. check for poetry
+rem  2. install dependencies (poetry install)
 rem  3. start the app
 rem  4. open the page in a new browser window once the server answers
 rem ============================================================
@@ -16,22 +16,14 @@ rem Mark the app as running in its dedicated window+console pair so that
 rem closing the browser window also stops the app (and thus this console).
 set "WHISPER_LIVE_DEDICATED=1"
 
-rem --- 1. virtual environment ------------------------------------------
-where python >nul 2>nul
+rem --- 1. poetry + dependencies -------------------------------------------
+where poetry >nul 2>nul
 if errorlevel 1 (
-  echo error: python not found on PATH ^(Python 3.10+ required^)
+  echo error: poetry not found on PATH ^(https://python-poetry.org/^)
   goto :fail
 )
-if not exist ".venv\Scripts\python.exe" (
-  echo Creating virtual environment in .venv ...
-  python -m venv .venv || goto :fail
-)
-call ".venv\Scripts\activate.bat"
-
-rem --- 2. dependencies ---------------------------------------------------
-echo Installing requirements ^(safe to re-run^)...
-python -m pip install --quiet --upgrade pip || goto :fail
-python -m pip install --quiet -r requirements.txt || goto :fail
+echo Installing dependencies ^(safe to re-run^)...
+poetry install --quiet || goto :fail
 
 rem --- 4. open the browser once the server answers ^(background^) --------
 rem Open in a NEW window instead of a tab: if the default browser (http
@@ -43,7 +35,7 @@ start "open-browser" /min powershell -NoProfile -ExecutionPolicy Bypass -Command
 
 rem --- 3. start the app ---------------------------------------------------
 echo Starting Whisper Live Transcriber at %URL%
-python -m uvicorn app.main:app --host %HOST% --port %PORT%
+poetry run python -m uvicorn app.main:app --host %HOST% --port %PORT%
 
 rem A double-clicked console window closes on its own once the bat reaches
 rem its end (there is no pause) — print a farewell so the moment is visible.

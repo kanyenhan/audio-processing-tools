@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import numpy as np
 
-BLOCK_MS = 30                 # block size in milliseconds
-VOCALS = (50, 1000)           # Hz range of frequencies that could be speech
-END_SILENCE_MS = 2000         # silence to wait after speech before emitting
-MAX_SPEECH_MS = 30000         # hard cap on a single segment (article: 30 s)
-MIN_SPEECH_MS = 1500          # shorter utterances are discarded (article: 1500 ms)
+BLOCK_MS = 30  # block size in milliseconds
+VOCALS = (50, 1000)  # Hz range of frequencies that could be speech
+END_SILENCE_MS = 2000  # silence to wait after speech before emitting
+MAX_SPEECH_MS = 30000  # hard cap on a single segment (article: 30 s)
+MIN_SPEECH_MS = 1500  # shorter utterances are discarded (article: 1500 ms)
 DEFAULT_VOLUME_THRESHOLD = 0.02
-SAMPLE_RATE = 16000           # must match the browser client and Whisper
+SAMPLE_RATE = 16000  # must match the browser client and Whisper
 
 
 class SpeechSegmenter:
@@ -40,9 +40,7 @@ class SpeechSegmenter:
         self.volume_threshold = volume_threshold
         self.block_samples = max(1, int(sample_rate * BLOCK_MS / 1000))
         self.min_speech_blocks = max(1, int(min_speech_ms / BLOCK_MS))
-        self.max_speech_blocks = max(
-            self.min_speech_blocks, int(max_speech_ms / BLOCK_MS)
-        )
+        self.max_speech_blocks = max(self.min_speech_blocks, int(max_speech_ms / BLOCK_MS))
         self.end_silence_blocks = max(1, int(end_silence_ms / BLOCK_MS))
 
         self._pending = np.zeros(0, dtype=np.float32)
@@ -63,7 +61,7 @@ class SpeechSegmenter:
         segments: list[np.ndarray] = []
         while len(self._pending) >= self.block_samples:
             block = self._pending[: self.block_samples]
-            self._pending = self._pending[self.block_samples:]
+            self._pending = self._pending[self.block_samples :]
             if self._process_block(block):
                 segments.append(self._completed())
         return segments
@@ -136,9 +134,6 @@ class SpeechSegmenter:
         if not np.any(block):
             return False
         frames = len(block)
-        freq = int(
-            np.argmax(np.abs(np.fft.rfft(block))) * self.sample_rate / frames
-        )
+        freq = int(np.argmax(np.abs(np.fft.rfft(block))) * self.sample_rate / frames)
         volume = float(np.sqrt(np.mean(block**2)))
         return volume > self.volume_threshold and VOCALS[0] <= freq <= VOCALS[1]
-

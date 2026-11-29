@@ -64,9 +64,10 @@ same accuracy while using less memory).
 
 ### Requirements
 
-- Python 3.10+ (tested on 3.14; CTranslate2 ships arm64/x86_64 wheels for
+- Python 3.12+ (tested on 3.14; CTranslate2 ships arm64/x86_64 wheels for
   macOS, Linux and Windows)
-- `whisper-ctranslate2` (installed via requirements.txt)
+- [Poetry](https://python-poetry.org/) for dependency management
+  (`whisper-ctranslate2` and the rest are installed via `pyproject.toml`)
 
 ### Run
 
@@ -118,11 +119,9 @@ open showing "App stopped" and can be closed manually.
 Manual:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+poetry install
 
-uvicorn app.main:app --host 127.0.0.1 --port 8080
+poetry run uvicorn app.main:app --host 127.0.0.1 --port 8080
 ```
 
 Open **http://localhost:8080**, pick a model (and language if desired),
@@ -191,7 +190,7 @@ The live/VAD tuning follows
 
 ```bash
 # Fake transcriber (no model download) + real segmenter, end-to-end via websocket
-WHISPER_LIVE_FAKE_TRANSCRIBER=1 python tests/smoke_test.py
+WHISPER_LIVE_FAKE_TRANSCRIBER=1 poetry run python tests/smoke_test.py
 ```
 
 Set `WHISPER_LIVE_FAKE_TRANSCRIBER=1` any time you want to exercise the app

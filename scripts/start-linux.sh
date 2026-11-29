@@ -2,8 +2,8 @@
 # ============================================================
 # Start Whisper Live Transcriber (Linux).
 #   0. open a dedicated terminal window (closes when the app quits)
-#   1. create .venv (if missing)
-#   2. install requirements
+#   1. check for poetry
+#   2. install dependencies (poetry install)
 #   3. start the app
 #   4. open the page in a new browser window once the server answers
 # ============================================================
@@ -41,26 +41,15 @@ HOST=127.0.0.1
 PORT=8080
 URL="http://${HOST}:${PORT}"
 
-# --- 1. virtual environment --------------------------------------------
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "error: python3 not found on PATH (Python 3.10+ required)" >&2
+# --- 1. poetry + dependencies -------------------------------------------
+if ! command -v poetry >/dev/null 2>&1; then
+  echo "error: poetry not found on PATH (https://python-poetry.org/)" >&2
   exit 1
 fi
-if [ ! -x .venv/bin/python ]; then
-  echo "Creating virtual environment in .venv ..."
-  python3 -m venv .venv
-fi
-# shellcheck disable=SC1091
-source .venv/bin/activate
-PY=.venv/bin/python
-
-# --- 2. dependencies -----------------------------------------------------
-echo "Installing requirements (safe to re-run) ..."
-# </dev/null: with a TTY on stdin, pip's readline can hang on some
+echo "Installing dependencies (safe to re-run) ..."
+# </dev/null: with a TTY on stdin, poetry's readline can hang on some
 # systems; no interactive input is needed here.
-"$PY" -m pip install --quiet --upgrade pip </dev/null
-"$PY" -m pip install --quiet -r requirements.txt </dev/null
-
+poetry install --quiet </dev/null
 # --- 4. open the browser once the server answers (background) -----------
 # Open the page in a *new browser window* instead of a new tab: xdg-open
 # cannot force this, so when the default browser is a well-known one, call
@@ -87,7 +76,7 @@ open_in_new_window() {
 
 (
   for _ in $(seq 1 240); do            # up to ~2 minutes
-    if "$PY" -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=1)' "$URL" >/dev/null 2>&1; then
+    if poetry run python -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=1)' "$URL" >/dev/null 2>&1; then
       open_in_new_window
       exit 0
     fi
@@ -100,7 +89,7 @@ trap 'kill "$OPENER_PID" 2>/dev/null || true' EXIT
 
 # --- 3. start the app -----------------------------------------------------
 echo "Starting Whisper Live Transcriber at ${URL}"
-"$PY" -m uvicorn app.main:app --host "$HOST" --port "$PORT"
+poetry run python -m uvicorn app.main:app --host "$HOST" --port "$PORT"
 
 # The app exited (Quit button, Ctrl-C, or the browser window was closed —
 # the app self-terminates a few seconds after its last browser connection

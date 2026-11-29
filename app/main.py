@@ -27,6 +27,7 @@ import os
 import signal
 import time
 from pathlib import Path
+from typing import cast
 
 from fastapi import (
     FastAPI,
@@ -44,17 +45,18 @@ from whisper_ctranslate2.commandline import MODEL_NAMES
 from .file_audio import UPLOAD_DIR, sweep_uploads
 from .llm import (
     LLM_LANGUAGES,
+    LLMAction,
     http_json,
     llm_prompt,
     normalize_llm_base_url,
 )
-from .session import TranscriptionSession, transcribe_file
+from .session import TranscriptionSession, spawn, transcribe_file
 from .transcriber import (
     DEFAULT_MODEL,
     can_translate,
     get_fallback_translator,
-    translation_available,
     transcriber_cache,
+    translation_available,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -102,7 +104,7 @@ async def llm_models(url: str) -> JSONResponse:
     base = normalize_llm_base_url(url)
     try:
         data = await asyncio.to_thread(http_json, "GET", f"{base}/models")
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise HTTPException(
             status_code=502, detail=f"Cannot reach LLM server at {base}: {exc}"
         ) from exc
@@ -125,13 +127,13 @@ async def llm_run(payload: dict) -> JSONResponse:
             status_code=400,
             detail=f"Unknown action {action!r}; use summarize, translate or custom.",
         )
+    # Validated above; narrow to the Literal type for llm_prompt.
+    action = cast(LLMAction, action)
     custom_prompt = str(payload.get("prompt") or "").strip()
     if action == "custom" and not custom_prompt:
         raise HTTPException(status_code=400, detail="Missing custom prompt.")
     if language != "auto" and language not in LLM_LANGUAGES:
-        raise HTTPException(
-            status_code=400, detail=f"Unknown language {language!r}."
-        )
+        raise HTTPException(status_code=400, detail=f"Unknown language {language!r}.")
     if not model:
         raise HTTPException(status_code=400, detail="Missing LLM model.")
     if not text:
@@ -147,10 +149,8 @@ async def llm_run(payload: dict) -> JSONResponse:
         "stream": False,
     }
     try:
-        data = await asyncio.to_thread(
-            http_json, "POST", f"{base}/chat/completions", body, 600.0
-        )
-    except Exception as exc:  # noqa: BLE001
+        data = await asyncio.to_thread(http_json, "POST", f"{base}/chat/completions", body, 600.0)
+    except Exception as exc:
         raise HTTPException(status_code=502, detail=f"LLM request failed: {exc}") from exc
     try:
         result_text = data["choices"][0]["message"]["content"] or ""
@@ -160,7 +160,12 @@ async def llm_run(payload: dict) -> JSONResponse:
         ) from None
     log.info(
         "LLM %s via %s/%s (lang=%s): %d chars in, %d out",
-        action, base, model, language, len(text), len(result_text),
+        action,
+        base,
+        model,
+        language,
+        len(text),
+        len(result_text),
     )
     return JSONResponse({"action": action, "model": model, "text": result_text})
 
@@ -236,8 +241,91 @@ async def quit_app() -> JSONResponse:
     _shutting_down = True  # the shutdown-triggered disconnects must not
     # re-arm the close watcher (see _note_browser_left)
     log.info("Quit requested from UI — shutting down")
-    return JSONResponse({"status": "quitting"},
-                        background=BackgroundTask(self_terminate))
+    return JSONResponse({"status": "quitting"}, background=BackgroundTask(self_terminate))
+
+
+async def _start_session(browser_ws: WebSocket, data: dict) -> TranscriptionSession | None:
+    """Handle a ``start`` control message; returns the new session (or None).
+
+    Sends status/error/warning messages to the browser as needed and starts
+    the returned session.  The caller owns stopping any previous session.
+    """
+    model = (data.get("model") or DEFAULT_MODEL).strip()
+    language = (data.get("language") or "auto").strip()
+    translate = bool(data.get("translate", False))
+
+    if model not in MODEL_NAMES:
+        await browser_ws.send_json(
+            {
+                "type": "error",
+                "message": (f"Unknown model {model!r}. Available: " + ", ".join(MODEL_NAMES)),
+            }
+        )
+        return None
+
+    transcriber = await transcriber_cache.get(model)
+
+    if not transcriber.ready:
+        await browser_ws.send_json(
+            {
+                "type": "status",
+                "status": "loading_model",
+                "model": model,
+                "message": "Loading model (first run downloads it)…",
+            }
+        )
+        try:
+            await transcriber.ensure_loaded()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Model load failed: %s", exc)
+            await browser_ws.send_json(
+                {"type": "error", "message": f"Failed to load model {model!r}: {exc}"}
+            )
+            return None
+
+    if translate and not translation_available(model):
+        await browser_ws.send_json(
+            {
+                "type": "warning",
+                "message": (
+                    f"Model {model!r} cannot translate to English. "
+                    "Pick a non-turbo model, or set "
+                    "WHISPER_LIVE_TRANSLATE_MODEL (e.g. large-v3) "
+                    "and restart the app."
+                ),
+            }
+        )
+
+    if translate and not can_translate(model):
+        # Preload the fallback translator (if configured) before starting the
+        # session so the first segment's translation doesn't pay the load time.
+        try:
+            await get_fallback_translator()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Fallback translator preload failed: %s", exc)
+            await browser_ws.send_json(
+                {
+                    "type": "warning",
+                    "message": (
+                        "Translation model failed to load; "
+                        "translations will be retried per segment."
+                    ),
+                }
+            )
+
+    log.info("Session started (model=%s, language=%s, translate=%s)", model, language, translate)
+    await browser_ws.send_json(
+        {
+            "type": "status",
+            "status": "connected",
+            "model": model,
+            "url": f"whisper-ctranslate2/{model}",
+        }
+    )
+
+    session = TranscriptionSession(browser_ws, transcriber, language, translate=translate)
+    session.start()
+    return session
 
 
 @app.websocket("/ws")
@@ -294,106 +382,18 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
             mtype = data.get("type")
 
             if mtype == "start":
-                model = (data.get("model") or DEFAULT_MODEL).strip()
-                language = (data.get("language") or "auto").strip()
-                translate = bool(data.get("translate", False))
-
-                if model not in MODEL_NAMES:
-                    await browser_ws.send_json(
-                        {
-                            "type": "error",
-                            "message": (
-                                f"Unknown model {model!r}. Available: "
-                                + ", ".join(MODEL_NAMES)
-                            ),
-                        }
-                    )
-                    continue
-
                 if session is not None:
                     await session.stop()
                     session = None
-
-                transcriber = await transcriber_cache.get(model)
-
-                if not transcriber.ready:
-                    await browser_ws.send_json(
-                        {
-                            "type": "status",
-                            "status": "loading_model",
-                            "model": model,
-                            "message": "Loading model (first run downloads it)…",
-                        }
-                    )
-                    try:
-                        await transcriber.ensure_loaded()
-                    except Exception as exc:  # noqa: BLE001
-                        log.warning("Model load failed: %s", exc)
-                        await browser_ws.send_json(
-                            {
-                                "type": "error",
-                                "message": f"Failed to load model {model!r}: {exc}",
-                            }
-                        )
-                        continue
-
-                if translate and not translation_available(model):
-                    await browser_ws.send_json(
-                        {
-                            "type": "warning",
-                            "message": (
-                                f"Model {model!r} cannot translate to English. "
-                                "Pick a non-turbo model, or set "
-                                "WHISPER_LIVE_TRANSLATE_MODEL (e.g. large-v3) "
-                                "and restart the app."
-                            ),
-                        }
-                    )
-
-                if translate and not can_translate(model):
-                    # Preload the fallback translator (if configured) before
-                    # starting the session so the first segment's translation
-                    # doesn't pay the model-load time.
-                    try:
-                        await get_fallback_translator()
-                    except Exception as exc:  # noqa: BLE001
-                        log.warning("Fallback translator preload failed: %s", exc)
-                        await browser_ws.send_json(
-                            {
-                                "type": "warning",
-                                "message": (
-                                    "Translation model failed to load; "
-                                    "translations will be retried per segment."
-                                ),
-                            }
-                        )
-
-                log.info(
-                    "Session started (model=%s, language=%s, translate=%s)",
-                    model, language, translate,
-                )
-                await browser_ws.send_json(
-                    {
-                        "type": "status",
-                        "status": "connected",
-                        "model": model,
-                        "url": f"whisper-ctranslate2/{model}",
-                    }
-                )
-
-                session = TranscriptionSession(
-                    browser_ws, transcriber, language, translate=translate
-                )
-                session.start()
+                session = await _start_session(browser_ws, data)
 
             elif mtype == "set_translate":
                 if session is not None:
                     session.translate = bool(data.get("translate", False))
-                    log.info("Translation to English %s",
-                             "enabled" if session.translate else "disabled")
-                    if session.translate and not translation_available(
-                        session.transcriber.model
-                    ):
+                    log.info(
+                        "Translation to English %s", "enabled" if session.translate else "disabled"
+                    )
+                    if session.translate and not translation_available(session.transcriber.model):
                         await browser_ws.send_json(
                             {
                                 "type": "warning",
@@ -417,15 +417,14 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
                     continue
                 path = str(data.get("path") or "").strip()
                 if not path:
-                    await browser_ws.send_json(
-                        {"type": "error", "message": "Missing file path."}
-                    )
+                    await browser_ws.send_json({"type": "error", "message": "Missing file path."})
                     continue
                 filename = str(data.get("filename") or Path(path).name)
                 # Run in its own task so further messages (stop, set_translate)
                 # are still served while the file is being processed.
-                asyncio.ensure_future(
-                    transcribe_file(browser_ws, session, path, filename)
+                spawn(
+                    transcribe_file(browser_ws, session, path, filename),
+                    name="transcribe-file",
                 )
 
             elif mtype == "stop":

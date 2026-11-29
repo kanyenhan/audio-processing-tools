@@ -12,17 +12,47 @@ mode (see ``transcribe_file``).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
+from collections.abc import Coroutine
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import numpy as np
 from fastapi import WebSocket
 
 from .file_audio import decode_to_pcm16
-from .live_buffer import SpeechSegmenter
+from .live_buffer import SAMPLE_RATE, SpeechSegmenter
 from .transcriber import can_translate, get_fallback_translator
 
+if TYPE_CHECKING:  # avoid a hard import cycle at module load time
+    from .transcriber import LocalTranscriber
+
 log = logging.getLogger("whisper-live")
+
+#: Fire-and-forget tasks spawned by sessions (segment processing, file mode).
+#: Tracked so they are not garbage-collected mid-flight and their exceptions
+#: are logged instead of silently swallowed.
+_pending_tasks: set[asyncio.Task] = set()
+
+
+def spawn(coro: Coroutine, *, name: str | None = None) -> asyncio.Task:
+    """Schedule ``coro`` as a fire-and-forget task with proper bookkeeping.
+
+    The task is kept in a module-level set until it completes (so the event
+    loop cannot garbage-collect it mid-flight) and any exception is logged.
+    """
+    task = asyncio.create_task(coro, name=name)
+    _pending_tasks.add(task)
+
+    def _done(t: asyncio.Task) -> None:
+        _pending_tasks.discard(t)
+        if not t.cancelled() and (exc := t.exception()) is not None:
+            log.warning("Background task %s failed: %s", t.get_name(), exc)
+
+    task.add_done_callback(_done)
+    return task
 
 
 class TranscriptionSession:
@@ -33,13 +63,15 @@ class TranscriptionSession:
     def __init__(
         self,
         browser_ws: WebSocket,
-        transcriber,
+        transcriber: LocalTranscriber,
         language: str | None,
         translate: bool = False,
     ) -> None:
         self.browser_ws = browser_ws
         self.transcriber = transcriber
-        self.language = language
+        #: Normalized to a concrete string (never None) so downstream code
+        #: can rely on it being a language code.
+        self.language = (language or "auto").strip()
         #: When enabled, non-English segments are also translated to English.
         self.translate = translate
         self.segmenter = SpeechSegmenter()
@@ -50,6 +82,32 @@ class TranscriptionSession:
         #: Number of segments successfully transcribed this session.
         self._processed = 0
 
+    # -- public state ---------------------------------------------------
+
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    @property
+    def processed_count(self) -> int:
+        return self._processed
+
+    @property
+    def is_processing_file(self) -> bool:
+        return self._processing_file
+
+    def begin_file_processing(self) -> bool:
+        """Acquire the file-mode slot; returns False if another file is in flight."""
+        if self._processing_file:
+            return False
+        self._processing_file = True
+        return True
+
+    def end_file_processing(self) -> None:
+        self._processing_file = False
+
+    # -- lifecycle ------------------------------------------------------
+
     def start(self) -> None:
         self._running = True
         self._task = asyncio.create_task(self._loop())
@@ -58,22 +116,13 @@ class TranscriptionSession:
         self._running = False
         if self._task and not self._task.done():
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except (asyncio.CancelledError, Exception):
-                pass
         self._task = None
         # Transcribe any utterance still in the segmenter's buffer.
-        remaining = self.segmenter.flush()
+        remaining = self.flush_remaining()
         if remaining is not None:
-            asyncio.ensure_future(self._process(remaining))
-
-    def feed(self, pcm_bytes: bytes) -> None:
-        """Called for every binary frame from the browser."""
-        if not self._running:
-            return
-        for segment in self.segmenter.feed(pcm_bytes):
-            asyncio.ensure_future(self._process(segment))
+            spawn(self.process_segment(remaining), name="transcribe-segment")
 
     async def _loop(self) -> None:
         """Keeps the session alive until stopped."""
@@ -83,11 +132,36 @@ class TranscriptionSession:
         except asyncio.CancelledError:
             pass
 
-    async def _process(self, segment) -> None:
-        duration = len(segment) / 16000.0
-        log.info(
-            "Transcribing %.1fs segment (model=%s)", duration, self.transcriber.model
-        )
+    # -- audio feeding --------------------------------------------------
+
+    def feed_audio(self, pcm16: bytes) -> list[np.ndarray]:
+        """Feed raw PCM16 audio; returns the completed segments (no processing).
+
+        Used by file mode, which tracks the returned segments explicitly so it
+        can wait for them before sending ``file_done``.  Live mode uses
+        :meth:`feed` instead (fire-and-forget).
+        """
+        return self.segmenter.feed(pcm16)
+
+    def flush_remaining(self) -> np.ndarray | None:
+        """Flush the segmenter; returns any in-flight utterance (or None)."""
+        return self.segmenter.flush()
+
+    def feed(self, pcm_bytes: bytes) -> None:
+        """Called for every binary frame from the browser (live mode).
+
+        Spawns a fire-and-forget processing task per completed segment.
+        """
+        if not self._running:
+            return
+        for segment in self.feed_audio(pcm_bytes):
+            spawn(self.process_segment(segment), name="transcribe-segment")
+
+    # -- per-utterance pipeline ------------------------------------------
+
+    async def process_segment(self, segment: np.ndarray) -> None:
+        duration = len(segment) / SAMPLE_RATE
+        log.info("Transcribing %.1fs segment (model=%s)", duration, self.transcriber.model)
         try:
             result = await self.transcriber.transcribe(segment, self.language)
         except Exception as exc:  # noqa: BLE001
@@ -98,6 +172,8 @@ class TranscriptionSession:
             return
         self._processed += 1
         language = result.get("language") or self.language
+        if not isinstance(language, str):  # defensive; transcriber should return a string
+            language = self.language
         ts = int(time.time() * 1000)
         message = {
             "text": text,
@@ -113,7 +189,7 @@ class TranscriptionSession:
         # this segment, turbo is already transcribing the next one.
         try:
             await self.browser_ws.send_json(message)
-        except Exception:
+        except Exception:  # noqa: BLE001 - any send failure means the browser is gone
             log.info("Browser gone; stopping session")
             self._running = False
             return
@@ -124,13 +200,11 @@ class TranscriptionSession:
                     await self.browser_ws.send_json(
                         {"type": "translation", "ts": ts, "text": translation}
                     )
-                except Exception:
+                except Exception:  # noqa: BLE001 - any send failure means the browser is gone
                     log.info("Browser gone; stopping session")
                     self._running = False
 
-    async def _translate_segment(
-        self, language: str, segment
-    ) -> str | None:
+    async def _translate_segment(self, language: str, segment: np.ndarray) -> str | None:
         """Run the translate pass, picking the right model for it.
 
         Uses the session's own model when it supports translate, otherwise
@@ -139,12 +213,13 @@ class TranscriptionSession:
         transcription of other segments.
         """
         try:
+            translator: LocalTranscriber | None
             if can_translate(self.transcriber.model):
                 translator = self.transcriber
             else:
                 translator = await get_fallback_translator()
-                if translator is None:
-                    return None
+            if translator is None:
+                return None
             return await translator.translate(language, segment)
         except Exception as exc:  # noqa: BLE001
             log.warning("Translation failed: %s", exc)
@@ -158,24 +233,18 @@ async def transcribe_file(
     filename: str,
 ) -> None:
     """Decode an audio file and run it through the session's existing
-    pipeline: 16 kHz decode → SpeechSegmenter → per-segment _process (so
-    transcript + pipelined translation follow-ups stream back exactly like
-    live mode), ending with a ``file_done`` message."""
+    pipeline: 16 kHz decode → SpeechSegmenter → per-segment process_segment
+    (so transcript + pipelined translation follow-ups stream back exactly
+    like live mode), ending with a ``file_done`` message."""
     file = Path(path).expanduser()
     if not file.is_file():
+        await browser_ws.send_json({"type": "error", "message": f"File not found: {path}"})
+        return
+    if not session.begin_file_processing():
         await browser_ws.send_json(
-            {"type": "error", "message": f"File not found: {path}"}
+            {"type": "warning", "message": "Another file is already being processed."}
         )
         return
-    if session._processing_file:
-        await browser_ws.send_json(
-            {
-                "type": "warning",
-                "message": "Another file is already being processed.",
-            }
-        )
-        return
-    session._processing_file = True
     try:
         await browser_ws.send_json(
             {
@@ -199,25 +268,33 @@ async def transcribe_file(
                 }
             )
             return
-        duration_s = len(pcm16) / 2 / 16000.0
+        duration_s = len(pcm16) / 2 / SAMPLE_RATE
         log.info(
             "Transcribing file %s (%.1fs, model=%s)",
-            filename, duration_s, session.transcriber.model,
+            filename,
+            duration_s,
+            session.transcriber.model,
         )
         # Feed the segmenter in chunks (it re-blocks internally); each
         # emitted utterance is processed concurrently, same as live mode.
         chunk = 256 * 1024
         pending: list[asyncio.Task] = []
         for i in range(0, len(pcm16), chunk):
-            if not session._running:
+            if not session.is_running:
                 break
-            for segment in session.segmenter.feed(pcm16[i : i + chunk]):
-                pending.append(asyncio.ensure_future(session._process(segment)))
-        if session._running:
+            for segment in session.feed_audio(pcm16[i : i + chunk]):
+                pending.append(
+                    asyncio.create_task(session.process_segment(segment), name="transcribe-segment")
+                )
+        if session.is_running:
             # Transcribe any utterance still open at end of file.
-            remaining = session.segmenter.flush()
+            remaining = session.flush_remaining()
             if remaining is not None:
-                pending.append(asyncio.ensure_future(session._process(remaining)))
+                pending.append(
+                    asyncio.create_task(
+                        session.process_segment(remaining), name="transcribe-segment"
+                    )
+                )
         # Wait for all segments (and their translations) so file_done is
         # accurate and no transcript message arrives after it.
         if pending:
@@ -227,15 +304,12 @@ async def transcribe_file(
                 "type": "file_done",
                 "filename": filename,
                 "duration_s": round(duration_s, 1),
-                "segments": session._processed,
+                "segments": session.processed_count,
             }
         )
-        if session._processed == 0:
+        if session.processed_count == 0:
             await browser_ws.send_json(
-                {
-                    "type": "warning",
-                    "message": f"No speech detected in {filename}.",
-                }
+                {"type": "warning", "message": f"No speech detected in {filename}."}
             )
     finally:
-        session._processing_file = False
+        session.end_file_processing()
