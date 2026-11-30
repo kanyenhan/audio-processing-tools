@@ -66,6 +66,12 @@ export const llmStatusEl = document.getElementById("llm-status");
 // --- toast notifications (start / stop transcription) -------------------------------
 export const toastContainer = document.getElementById("toast-container");
 
+// --- settings modal (theme picker, gear button in the header) ------------------------
+export const settingsBtn = document.getElementById("settings-btn");
+export const settingsModal = document.getElementById("settings-modal");
+export const settingsCloseBtn = document.getElementById("settings-close");
+export const themeRadios = [...document.querySelectorAll('input[name="theme"]')];
+
 // --- mutable state shared between modules ----------------------------------------------
 export const state = {
   localWs: null,        // the local websocket to the FastAPI app

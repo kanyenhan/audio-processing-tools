@@ -115,5 +115,5 @@
   font-weight: 600;
 }
 .prompt-preset:hover:not(.active) { border-color: var(--accent); color: var(--accent); }
-.prompt-preset.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-.prompt-preset.active:hover { background: #3d7af0; }
+.prompt-preset.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.prompt-preset.active:hover { background: var(--accent-dark); }

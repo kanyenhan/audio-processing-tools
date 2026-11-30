@@ -18,6 +18,7 @@ import "./live-mode.js";
 import "./file-mode.js";
 import "./llm.js";
 import "./chrome.js";
+import "./settings.js"; // gear button + theme modal (side-effect import)
 
 import { connectLocalWs } from "./ws.js";
 import { setStatus } from "./ui.js";

@@ -61,7 +61,7 @@ body.resizing { user-select: none; }
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
-.logs-toggle:hover { background: #262c3a; color: var(--text); }
+.logs-toggle:hover { background: var(--hover-bg); color: var(--text); }
 
 /* Compact switch variant (used by the corner pill) */
 .switch.sm { width: 28px; height: 16px; }

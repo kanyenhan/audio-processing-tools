@@ -112,7 +112,7 @@
 }
 #export-btn svg { flex: none; }
 #export-btn:hover:not(:disabled) {
-  background: #3d7af0;
+  background: var(--accent-dark);
   box-shadow: 0 0 0 3px rgba(79, 140, 255, 0.18);
 }
 

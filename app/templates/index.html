@@ -18,6 +18,9 @@
         <span id="status-dot" class="dot idle"></span>
         <span id="status-text">Idle</span>
       </div>
+      <button id="settings-btn" class="icon-btn" title="Settings — theme" aria-haspopup="dialog">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
       <button id="advanced-btn" title="Send the transcript to a local LLM (summarize / translate)">Advanced</button>
       <button id="quit-btn" class="danger"
               title="Stop the app (its start-script window and browser tab close with it — closing the browser window does the same after a short grace period)">Quit</button>
@@ -229,6 +232,37 @@
   </label>
 
   <div id="toast-container" aria-live="polite"></div>
+
+  <!-- Settings modal (gear button): theme selection. Hidden by default;
+       settings.js toggles it and grays out the background via the overlay. -->
+  <div id="settings-modal" class="modal-overlay" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-header">
+        <span id="settings-title">Settings</span>
+        <button id="settings-close" class="ghost" title="Close" aria-label="Close settings">×</button>
+      </div>
+      <fieldset class="modal-section">
+        <legend>Theme</legend>
+        <label class="theme-option">
+          <input type="radio" name="theme" value="dark" />
+          <span class="theme-swatch theme-swatch-dark" aria-hidden="true"></span>
+          <span class="theme-label">Dark</span>
+        </label>
+        <label class="theme-option">
+          <input type="radio" name="theme" value="light" />
+          <span class="theme-swatch theme-swatch-light" aria-hidden="true"></span>
+          <span class="theme-label">Light</span>
+        </label>
+        <label class="theme-option">
+          <input type="radio" name="theme" value="system" />
+          <span class="theme-swatch theme-swatch-system" aria-hidden="true"></span>
+          <span class="theme-label">System Default</span>
+        </label>
+      </fieldset>
+      <p class="modal-hint">System Default follows your operating system's appearance setting.</p>
+    </div>
+  </div>
+
   <script type="module" src="/static/app.js"></script>
 </body>
 </html>

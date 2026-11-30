@@ -86,7 +86,7 @@
   transition: transform 0.15s, background 0.15s;
 }
 .switch input:checked + .switch-slider { background: var(--accent); }
-.switch input:checked + .switch-slider::before { transform: translateX(16px); background: #fff; }
+.switch input:checked + .switch-slider::before { transform: translateX(16px); background: var(--on-accent); }
 .switch input:focus-visible + .switch-slider { outline: 2px solid var(--accent); outline-offset: 2px; }
 .field.toggle:has(input:disabled) { opacity: 0.4; }
 

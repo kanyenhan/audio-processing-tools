@@ -2,6 +2,7 @@
    element-level styles shared by every panel (buttons, toggles). */
 
 :root {
+  color-scheme: dark;
   --bg: #14161c;
   --panel: #1d212b;
   --border: #2c3240;
@@ -11,10 +12,51 @@
   --green: #3ecf8e;
   --red: #ff5d5d;
   --amber: #ffb454;
+  /* Theme-aware extras (dark defaults) */
+  --hover-bg: #262c3a;   /* button / mode-btn / pill hover */
+  --accent-dark: #3d7af0; /* primary / active hover */
+  --on-accent: #ffffff;   /* text on accent fills */
   --advanced-w: min(400px, 45vw); /* open width of the Advanced side panel */
   /* Transcript font size: driven by the −/+ pill in the transcript header
      (app.js rewrites it); every transcript size derives from it. */
   --transcript-size: 16px;
+}
+
+/* Light theme — applied when <html data-theme="light"> (Settings modal). */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f2f4f9;
+  --panel: #ffffff;
+  --border: #d7dce6;
+  --text: #1c2330;
+  --muted: #5b6577;
+  --accent: #2f6fe4;
+  --green: #1d9e63;
+  --red: #d43a3a;
+  --amber: #b96a00;
+  --hover-bg: #e8ecf3;
+  --accent-dark: #2456b8;
+  --on-accent: #ffffff;
+}
+
+/* System Default — follows the OS appearance.  Dark is :root's default, so
+   only the light case needs an explicit block (later in the file wins). */
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] {
+    color-scheme: light;
+    --bg: #f2f4f9;
+    --panel: #ffffff;
+    --border: #d7dce6;
+    --text: #1c2330;
+    --muted: #5b6577;
+    --accent: #2f6fe4;
+    --green: #1d9e63;
+    --red: #d43a3a;
+    --amber: #b96a00;
+    --hover-bg: #e8ecf3;
+    --accent-dark: #2456b8;
+    --on-accent: #ffffff;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -71,10 +113,10 @@ button {
   cursor: pointer;
   transition: background 0.15s, opacity 0.15s;
 }
-button:hover:not(:disabled) { background: #262c3a; }
+button:hover:not(:disabled) { background: var(--hover-bg); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.primary:hover:not(:disabled) { background: #3d7af0; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover:not(:disabled) { background: var(--accent-dark); }
 button.ghost { padding: 4px 12px; font-size: 12px; background: transparent; }
 button.danger { padding: 6px 16px; font-size: 13px; background: transparent; border-color: var(--red); color: var(--red); }
 button.danger:hover:not(:disabled) { background: rgba(255, 93, 93, 0.12); }
@@ -101,8 +143,8 @@ button.danger:hover:not(:disabled) { background: rgba(255, 93, 93, 0.12); }
   color: var(--muted);
   font-size: 14px;
 }
-.mode-btn.active { background: var(--accent); color: #fff; }
-.mode-btn:hover:not(.active) { background: #262c3a; color: var(--text); }
+.mode-btn.active { background: var(--accent); color: var(--on-accent); }
+.mode-btn:hover:not(.active) { background: var(--hover-bg); color: var(--text); }
 .mode-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Hero zone: the block between the header and the transcript (mode bar +

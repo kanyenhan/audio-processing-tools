@@ -1,0 +1,100 @@
+/* Settings modal — gear button in the header + centered overlay dialog. */
+
+#settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+}
+#settings-btn svg { display: block; }
+#settings-btn.active { border-color: var(--accent); color: var(--accent); }
+
+/* Full-viewport overlay that grays out the interface behind it. */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100; /* above the toast stack (50) */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 10, 14, 0.55);
+  backdrop-filter: blur(2px) saturate(0.6);
+  -webkit-backdrop-filter: blur(2px) saturate(0.6);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+/* [hidden] must win over the flex display above */
+.modal-overlay[hidden] { display: none; }
+.modal-overlay.open { opacity: 1; }
+
+/* Centered card */
+.modal-card {
+  width: min(420px, calc(100vw - 48px));
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  padding: 20px 22px;
+  transform: scale(0.96) translateY(6px);
+  transition: transform 0.2s ease;
+}
+.modal-overlay.open .modal-card { transform: none; }
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.modal-header span { font-size: 17px; font-weight: 700; }
+#settings-close { padding: 2px 10px; font-size: 18px; line-height: 1.2; }
+
+/* Theme radio group */
+.modal-section { border: none; padding: 0; margin: 0; }
+.modal-section legend {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 8px;
+}
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.theme-option:last-of-type { margin-bottom: 0; }
+.theme-option:hover { border-color: var(--accent); }
+.theme-option input[type="radio"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.theme-option:has(input:checked) {
+  border-color: var(--accent);
+  background: rgba(79, 140, 255, 0.12);
+}
+.theme-swatch {
+  width: 34px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.theme-swatch-dark { background: linear-gradient(135deg, #14161c 50%, #1d212b 50%); }
+.theme-swatch-light { background: linear-gradient(135deg, #ffffff 50%, #e8ecf3 50%); }
+.theme-swatch-system { background: linear-gradient(90deg, #14161c 50%, #ffffff 50%); }
+.theme-label { font-size: 14px; font-weight: 600; }
+
+.modal-hint { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
