@@ -63,6 +63,9 @@ export const customPromptEl = document.getElementById("llm-custom-prompt");
 export const customPromptSubmitBtn = document.getElementById("custom-prompt-submit");
 export const llmStatusEl = document.getElementById("llm-status");
 
+// --- toast notifications (start / stop transcription) -------------------------------
+export const toastContainer = document.getElementById("toast-container");
+
 // --- mutable state shared between modules ----------------------------------------------
 export const state = {
   localWs: null,        // the local websocket to the FastAPI app

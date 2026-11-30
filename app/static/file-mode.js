@@ -21,6 +21,7 @@ import {
 import { log, resetTranscript, setFileStatus, setStatus, setMascotActive } from "./ui.js";
 import { ensureWsOpen, sendCmd, sendCmdIfOpen } from "./ws.js";
 import { stopAll } from "./live-mode.js";
+import { showToast } from "./toast.js";
 
 let selectedFile = null; // File object picked via Browse
 let fileBusy = false;    // a file transcription is in flight
@@ -73,6 +74,8 @@ async function startFileTranscript() {
     });
     await connected;
     if (!fileBusy) return; // an error arrived; already handled
+
+    showToast(`Transcribing ${filename}…`, "start");
 
     // Each file renders as fresh continuous paragraphs.
     resetTranscript();

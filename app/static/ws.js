@@ -15,6 +15,7 @@ import {
 import { stopAll } from "./live-mode.js";
 import { setBusyControls } from "./file-mode.js";
 import { stopAudio } from "./audio.js";
+import { showToast } from "./toast.js";
 
 function resolveConnected() {
   if (state.connectedWaiter) {
@@ -120,6 +121,7 @@ export function handleServerMessage(msg) {
       setBusyControls(false);
       playMascotDone(); // one-shot done GIF, then back to the idle PNG
       setStatus("idle", "Idle");
+      showToast(`Transcription finished — ${msg.filename}`, "stop");
       setFileStatus(
         `${msg.filename}: ${msg.segments} segment(s) · ${formatSeconds(msg.duration_s)} audio`
       );

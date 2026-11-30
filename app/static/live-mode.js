@@ -13,6 +13,7 @@ import { log, setStatus, setMascotActive, playMascotDone } from "./ui.js";
 import { ensureWsOpen, sendCmd, sendCmdIfOpen } from "./ws.js";
 import { startAudio, stopAudio } from "./audio.js";
 import { setBusyControls } from "./file-mode.js";
+import { showToast } from "./toast.js";
 
 async function start() {
   if (state.running) return;
@@ -34,6 +35,7 @@ async function start() {
   try {
     await startAudio();
     state.running = true;
+    showToast("Transcription started — live mic", "start");
     stopBtn.disabled = false;
     setMascotActive(true); // GIF while transcribing
     // Status flips to "recording" when the local model is ready;
@@ -58,7 +60,10 @@ export function stopAll(reason) {
     // Whisper died mid-session: tell the backend to reset.
     sendCmd({ type: "stop" });
   }
-  if (!reason) setStatus("idle", "Idle");
+  if (!reason) {
+    setStatus("idle", "Idle");
+    if (wasRunning) showToast("Transcription stopped", "stop");
+  }
   startBtn.disabled = false;
   modelSelect.disabled = false;
   langSelect.disabled = false;
