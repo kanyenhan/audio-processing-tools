@@ -16,6 +16,7 @@ import { stopAll } from "./live-mode.js";
 import { setBusyControls } from "./file-mode.js";
 import { stopAudio } from "./audio.js";
 import { showToast } from "./toast.js";
+import { t } from "./i18n.js";
 
 function resolveConnected() {
   if (state.connectedWaiter) {
@@ -30,23 +31,23 @@ export function connectLocalWs() {
   state.localWs = new WebSocket(`${proto}://${location.host}/ws`);
   state.localWs.binaryType = "arraybuffer";
 
-  state.localWs.onopen = () => log("Connected to app relay");
+  state.localWs.onopen = () => log(t("log_connected"));
   state.localWs.onclose = () => {
     if (state.running) stopAudio();
     if (state.userQuit) {
       // The app is shutting down (Quit button) — don't reconnect or we
       // would spam the dead port forever.
-      setStatus("idle", "App stopped");
-      log("App stopped; not reconnecting");
+      setStatus("idle", "status_app_stopped");
+      log(t("log_app_stopped_no_reconnect"));
       return;
     }
-    log("App relay closed; reconnecting in 2s", "warn");
+    log(t("log_reconnecting"), "warn");
     setTimeout(() => {
       const ws = state.localWs;
       if (!ws || ws.readyState > 1) connectLocalWs();
     }, 2000);
   };
-  state.localWs.onerror = () => log("App relay error", "err");
+  state.localWs.onerror = () => log(t("log_relay_error"), "err");
   state.localWs.onmessage = (ev) => {
     if (typeof ev.data === "string") {
       let msg;
@@ -62,29 +63,29 @@ export function handleServerMessage(msg) {
       if (msg.status === "connected") {
         resolveConnected();
         if (state.appMode === "file") {
-          setStatus("connecting", "Model ready");
+          setStatus("connecting", "status_model_ready");
         } else {
-          setStatus("recording", `Recording → ${msg.url}`);
+          setStatus("recording", "status_recording", { url: msg.url });
         }
-        log(`Transcribing locally with ${msg.url}`);
+        log(t("log_transcribing_local", { url: msg.url }));
       } else if (msg.status === "processing_file") {
-        setStatus("recording", msg.message || "Processing file…");
+        setStatus("recording", msg.message || "status_processing_file");
         if (msg.message) setFileStatus(msg.message);
       } else if (msg.status === "loading_model") {
-        setStatus("connecting", msg.message || "Loading model…");
-        log(`Model ${msg.model} is not loaded yet: ${msg.message || "downloading/loading"}`);
+        setStatus("connecting", msg.message || "status_loading_model");
+        log(t("log_model_not_loaded", { model: msg.model, message: msg.message || "log_downloading" }));
       } else if (msg.status === "disconnected") {
-        setStatus("error", "Whisper server disconnected");
-        log(msg.message || "Whisper server disconnected", "err");
-        stopAll("Whisper server disconnected");
+        setStatus("error", "status_whisper_disconnected");
+        log(msg.message || t("status_whisper_disconnected"), "err");
+        stopAll(msg.message || t("status_whisper_disconnected"));
       } else if (msg.status === "idle") {
-        setStatus("idle", "Idle");
-        log("Stopped");
+        setStatus("idle", "status_idle");
+        log(t("log_stopped"));
       }
       break;
     case "error":
       resolveConnected();
-      setStatus("error", "Error");
+      setStatus("error", "status_error");
       log(msg.message, "err");
       stopAll(msg.message);
       break;
@@ -120,12 +121,10 @@ export function handleServerMessage(msg) {
     case "file_done":
       setBusyControls(false);
       playMascotDone(); // one-shot done GIF, then back to the idle PNG
-      setStatus("idle", "Idle");
-      showToast(`Transcription finished — ${msg.filename}`, "stop");
-      setFileStatus(
-        `${msg.filename}: ${msg.segments} segment(s) · ${formatSeconds(msg.duration_s)} audio`
-      );
-      log(`Done: ${msg.filename} — ${msg.segments} segment(s), ${msg.duration_s}s`);
+      setStatus("idle", "status_idle");
+      showToast(t("toast_finished", { filename: msg.filename }), "stop");
+      setFileStatus("file_done_status", "", { filename: msg.filename, segments: msg.segments, duration: formatSeconds(msg.duration_s) });
+      log(t("log_file_done", { filename: msg.filename, segments: msg.segments, duration_s: msg.duration_s }));
       break;
     default:
       // Transcript relayed from the whisper server (tolerant parsing).

@@ -14,6 +14,7 @@ import { ensureWsOpen, sendCmd, sendCmdIfOpen } from "./ws.js";
 import { startAudio, stopAudio } from "./audio.js";
 import { setBusyControls } from "./file-mode.js";
 import { showToast } from "./toast.js";
+import { t } from "./i18n.js";
 
 async function start() {
   if (state.running) return;
@@ -25,7 +26,7 @@ async function start() {
   modelSelect.disabled = true;
   langSelect.disabled = true;
   // translateChk stays enabled: it can be toggled mid-session.
-  setStatus("connecting", "Connecting…");
+  setStatus("connecting", "status_connecting");
 
   // Wait for the socket to open before sending the start command.
   await ensureWsOpen();
@@ -35,14 +36,14 @@ async function start() {
   try {
     await startAudio();
     state.running = true;
-    showToast("Transcription started — live mic", "start");
+    showToast(t("toast_started"), "start");
     stopBtn.disabled = false;
     setMascotActive(true); // GIF while transcribing
     // Status flips to "recording" when the local model is ready;
     // otherwise an error (or loading_model) arrives.
   } catch (err) {
-    log(`Microphone access failed: ${err.message}`, "err");
-    setStatus("error", "Microphone error");
+    log(t("log_mic_failed", { error: err.message }), "err");
+    setStatus("error", "status_microphone_error");
     startBtn.disabled = false;
     modelSelect.disabled = false;
     langSelect.disabled = false;
@@ -61,8 +62,8 @@ export function stopAll(reason) {
     sendCmd({ type: "stop" });
   }
   if (!reason) {
-    setStatus("idle", "Idle");
-    if (wasRunning) showToast("Transcription stopped", "stop");
+    setStatus("idle", "status_idle");
+    if (wasRunning) showToast(t("toast_stopped"), "stop");
   }
   startBtn.disabled = false;
   modelSelect.disabled = false;
@@ -82,6 +83,6 @@ translateChk.addEventListener("change", () => {
   // Toggle mid-session: applies to segments from now on.
   if (state.localWs && state.localWs.readyState === WebSocket.OPEN) {
     sendCmd({ type: "set_translate", translate: translateChk.checked });
-    log(`Translation to English ${translateChk.checked ? "enabled" : "disabled"}`);
+    log(t(translateChk.checked ? "log_translation_enabled" : "log_translation_disabled"));
   }
 });

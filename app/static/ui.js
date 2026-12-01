@@ -16,6 +16,7 @@ import {
   fileStatusEl,
   state,
 } from "./state.js";
+import { t, isKnownKey } from "./i18n.js";
 
 // ---------- logging / status ----------
 
@@ -29,9 +30,11 @@ export function log(message, cls = "") {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-export function setStatus(level, text) {
+export function setStatus(level, textOrKey, args) {
+  const key = isKnownKey(textOrKey) ? textOrKey : null;
+  state.lastStatus = { level, key, literal: key ? null : textOrKey, args: args || {} };
   statusDot.className = `dot ${level}`;
-  statusText.textContent = text;
+  statusText.textContent = key ? t(key, args) : textOrKey;
 }
 
 // ---------- transcript rendering ----------
@@ -50,7 +53,7 @@ function segmentMeta(msg) {
   if (msg.ts) bits.push(new Date(msg.ts).toLocaleTimeString());
   const lang = msg.language || "auto";
   bits.push(lang);
-  if (typeof msg.duration === "number") bits.push(`${formatSeconds(msg.duration)} audio`);
+  if (typeof msg.duration === "number") bits.push(`${formatSeconds(msg.duration)} ${t("meta_audio")}`);
   if (typeof msg.vad_removed === "number" && msg.vad_removed > 0) {
     bits.push(`VAD −${formatSeconds(msg.vad_removed)}`);
   }
@@ -147,8 +150,10 @@ export function appendFileTranslation(text) {
   refreshExportBtn();
 }
 
-export function setFileStatus(text, cls) {
-  fileStatusEl.textContent = text || "";
+export function setFileStatus(textOrKey, cls, args) {
+  const key = isKnownKey(textOrKey) ? textOrKey : null;
+  state.lastFileStatus = { key, literal: key ? null : textOrKey, cls: cls || "", args: args || {} };
+  fileStatusEl.textContent = key ? t(key, args) : (textOrKey || "");
   fileStatusEl.className = `file-status ${cls || ""}`.trim();
 }
 
@@ -156,7 +161,11 @@ export function resetTranscript() {
   partialEl = null;
   fileTextEl = null;
   fileTrEl = null;
-  transcriptEl.innerHTML = '<span class="muted">Transcription will appear here…</span>';
+  transcriptEl.innerHTML = "";
+  const span = document.createElement("span");
+  span.className = "muted";
+  span.textContent = t("transcript_empty");
+  transcriptEl.appendChild(span);
   refreshExportBtn();
 }
 
@@ -238,6 +247,29 @@ export function refreshExportBtn() {
 }
 refreshExportBtn();
 
+// Re-render the dynamic strings that are stored as key+args (status bar, file
+// status) and the empty-state placeholder — called when the interface language
+// changes. Server-sent literal text is re-rendered as-is (stays in English).
+export function refreshDynamicStrings() {
+  const s = state.lastStatus;
+  if (s) {
+    statusDot.className = `dot ${s.level}`;
+    statusText.textContent = s.key ? t(s.key, s.args) : (s.literal || "");
+  }
+  const f = state.lastFileStatus;
+  if (f) {
+    fileStatusEl.textContent = f.key ? t(f.key, f.args) : (f.literal || "");
+    fileStatusEl.className = `file-status ${f.cls || ""}`.trim();
+  }
+  if (transcriptIsEmpty()) {
+    transcriptEl.innerHTML = "";
+    const span = document.createElement("span");
+    span.className = "muted";
+    span.textContent = t("transcript_empty");
+    transcriptEl.appendChild(span);
+  }
+}
+
 exportBtn.addEventListener("click", () => {
   const parts = [];
   for (const node of transcriptEl.children) {
@@ -253,7 +285,7 @@ exportBtn.addEventListener("click", () => {
   }
   const content = parts.join("\n\n");
   if (!content) {
-    log("Nothing to export yet — the transcript is empty", "warn");
+    log(t("log_export_empty"), "warn");
     return;
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -268,7 +300,7 @@ exportBtn.addEventListener("click", () => {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-  log(`Transcript exported → ${filename}`);
+  log(t("log_exported", { filename }));
 });
 
 // ---------- mascot art (left gutter) ----------

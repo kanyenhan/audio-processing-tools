@@ -1,13 +1,21 @@
 // Settings modal — gear button in the header + theme picker (Dark / Light /
-// System Default).  Pure DOM/localStorage: no websocket or audio knowledge.
-// The theme itself is applied via the data-theme attribute on <html>; base.css
-// maps that to the palette (dark is :root's default, light + system via
-// media queries).  "System Default" needs no JS listener — the CSS follows
-// prefers-color-scheme natively.
+// System Default) and interface language picker (English / 繁體中文).  Pure
+// DOM/localStorage: no websocket or audio knowledge.  The theme itself is
+// applied via the data-theme attribute on <html>; base.css maps that to the
+// palette (dark is :root's default, light + system via media queries).
+// "System Default" needs no JS listener — the CSS follows prefers-color-scheme
+// natively.  The interface language is applied via applyLanguage() (see
+// i18n.js); the saved choice is applied on load by i18n-init.js, and this
+// module wires the interactive path (radio change → apply + persist).
 
-import { settingsBtn, settingsModal, settingsCloseBtn, themeRadios } from "./state.js";
+import { settingsBtn, settingsModal, settingsCloseBtn, themeRadios, langRadios } from "./state.js";
+import { applyLanguage, LANGUAGES } from "./i18n.js";
+import { refreshDynamicStrings } from "./ui.js";
+import { refreshTranscribeBtn } from "./file-mode.js";
+import { refreshLlmStatus, refreshLlmLanguageOptions } from "./llm.js";
 
 const THEME_KEY = "whisper-live.theme";
+const LANG_KEY = "whisper-live.lang";
 const VALID = ["dark", "light", "system"];
 
 function savedTheme() {
@@ -31,6 +39,21 @@ function setTheme(theme, { persist = true } = {}) {
   syncRadios(theme);
   if (persist) {
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }
+  }
+}
+
+function setLang(lang, { persist = true } = {}) {
+  if (!LANGUAGES.includes(lang)) lang = "en";
+  applyLanguage(lang);
+  for (const r of langRadios) r.checked = r.value === lang;
+  // Re-render the dynamic strings stored as key+args (status bar, file status,
+  // LLM status, transcript placeholder) and the transcribe button label.
+  refreshDynamicStrings();
+  refreshTranscribeBtn();
+  refreshLlmStatus();
+  refreshLlmLanguageOptions();
+  if (persist) {
+    try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
   }
 }
 
@@ -73,6 +96,11 @@ document.addEventListener("keydown", (e) => {
 for (const r of themeRadios) {
   r.addEventListener("change", () => setTheme(r.value));
 }
+for (const r of langRadios) {
+  r.addEventListener("change", () => setLang(r.value));
+}
 
-// initial state: apply the saved choice (default system) without persisting
+// initial state: apply the saved theme (default system) without persisting.
+// The saved language is applied by i18n-init.js (imported first in app.js),
+// so it is not re-applied here — only the theme needs this.
 setTheme(savedTheme(), { persist: false });

@@ -98,3 +98,4 @@
 .theme-label { font-size: 14px; font-weight: 600; }
 
 .modal-hint { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+.modal-lang-section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }

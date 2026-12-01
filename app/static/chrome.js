@@ -5,19 +5,20 @@
 import { state, quitBtn, logsVisibleChk, splitterEl } from "./state.js";
 import { log, setStatus } from "./ui.js";
 import { stopAudio } from "./audio.js";
+import { t } from "./i18n.js";
 
 // ---------- quit the app (closes its start-script window) ----------
 
 quitBtn.addEventListener("click", async () => {
-  if (!confirm("Quit Whisper Live Transcriber?\nThe app will stop and its terminal window and browser tab will close.")) return;
+  if (!confirm(t("quit_confirm"))) return;
   state.userQuit = true;
   if (state.running) stopAudio();
-  setStatus("idle", "Quitting…");
+  setStatus("idle", "status_quitting");
   quitBtn.disabled = true;
   try {
     const res = await fetch("/api/quit", { method: "POST" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    log("App stopped");
+    log(t("log_app_stopped"));
     // Best-effort self-close: works when this tab was opened by a script
     // (window.open). For a tab opened by the start script's
     // `open`/`xdg-open`, browsers silently block window.close(), so the
@@ -25,8 +26,8 @@ quitBtn.addEventListener("click", async () => {
     // has exited.
     window.close();
   } catch (err) {
-    log(`Quit failed: ${err}`, "err");
-    setStatus("error", "Quit failed");
+    log(t("log_quit_failed", { error: err }), "err");
+    setStatus("error", "status_quit_failed");
     quitBtn.disabled = false;
     state.userQuit = false;
   }
@@ -40,7 +41,7 @@ function setLogsVisible(visible) {
 setLogsVisible(logsVisibleChk.checked); // HTML default: hidden
 logsVisibleChk.addEventListener("change", () => {
   setLogsVisible(logsVisibleChk.checked);
-  log(logsVisibleChk.checked ? "Log console shown" : "Log console hidden");
+  log(t(logsVisibleChk.checked ? "log_console_shown" : "log_console_hidden"));
 });
 
 const MIN_TRANSCRIPT_PX = 80; // mirror the CSS min-heights so the clamp

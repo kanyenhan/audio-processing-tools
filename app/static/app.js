@@ -14,6 +14,7 @@
 //   llm.js       advanced panel: LLM post-processing
 //   chrome.js    Quit button, log console, splitter
 
+import "./i18n-init.js"; // apply saved interface language on load (side-effect import, first)
 import "./live-mode.js";
 import "./file-mode.js";
 import "./llm.js";
@@ -24,4 +25,4 @@ import { connectLocalWs } from "./ws.js";
 import { setStatus } from "./ui.js";
 
 connectLocalWs();
-setStatus("idle", "Idle — press Start (mic permission will be requested)");
+setStatus("idle", "status_idle_press_start");

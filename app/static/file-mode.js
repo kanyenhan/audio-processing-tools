@@ -22,39 +22,43 @@ import { log, resetTranscript, setFileStatus, setStatus, setMascotActive } from 
 import { ensureWsOpen, sendCmd, sendCmdIfOpen } from "./ws.js";
 import { stopAll } from "./live-mode.js";
 import { showToast } from "./toast.js";
+import { t } from "./i18n.js";
 
 let selectedFile = null; // File object picked via Browse
-let fileBusy = false;    // a file transcription is in flight
 
 export function setBusyControls(busy) {
-  fileBusy = busy;
+  state.fileBusy = busy;
   modelSelect.disabled = busy;
   langSelect.disabled = busy;
   transcribeBtn.disabled = busy;
   browseBtn.disabled = busy;
   filePathEl.disabled = busy;
-  transcribeBtn.textContent = busy ? "Processing…" : "Transcribe";
+  transcribeBtn.textContent = t(busy ? "btn_processing" : "btn_transcribe");
+}
+
+export function refreshTranscribeBtn() {
+  transcribeBtn.textContent = t(state.fileBusy ? "btn_processing" : "btn_transcribe");
 }
 
 async function startFileTranscript() {
-  if (fileBusy) return;
+  if (state.fileBusy) return;
   let path = filePathEl.value.trim();
   let filename = path ? path.split("/").pop() : null;
 
   if (!path && !selectedFile) {
-    setFileStatus("Enter a file path or choose a file with Browse first.", "warn");
+    setFileStatus("file_status_enter", "warn");
     return;
   }
 
   setBusyControls(true);
   setMascotActive(true); // GIF while processing
-  setStatus("connecting", "Connecting…");
+  setStatus("connecting", "status_connecting");
 
   try {
     // Browse-picked files are uploaded to the app first; the server then
     // processes the temp path exactly like a typed one.
     if (selectedFile) {
-      setFileStatus(`Uploading ${selectedFile.name}…`);
+      setFileStatus("file_status_uploading", "", { name: selectedFile.name });
       const form = new FormData();
       form.append("file", selectedFile);
       const res = await fetch("/api/upload", { method: "POST", body: form });
@@ -73,29 +77,29 @@ async function startFileTranscript() {
       translate: translateChk.checked,
     });
     await connected;
-    if (!fileBusy) return; // an error arrived; already handled
+    if (!state.fileBusy) return; // an error arrived; already handled
 
-    showToast(`Transcribing ${filename}…`, "start");
+    showToast(t("toast_transcribing", { filename }), "start");
 
     // Each file renders as fresh continuous paragraphs.
     resetTranscript();
-    setFileStatus(`Transcribing ${filename}…`);
+    setFileStatus("file_status_transcribing", "", { filename });
     sendCmd({ type: "file", path, filename });
-    log(`Submitting ${filename} for transcription (model=${modelSelect.value}, translate=${translateChk.checked})`);
+    log(t("log_submitting", { filename, model: modelSelect.value, translate: translateChk.checked }));
   } catch (err) {
-    log(`File transcription failed: ${err.message}`, "err");
-    setStatus("error", "Error");
+    log(t("log_file_failed", { error: err.message }), "err");
+    setStatus("error", "status_error");
     setBusyControls(false);
     setMascotActive(false);
-    setFileStatus("Failed — see log.", "warn");
+    setFileStatus("file_status_failed", "warn");
     sendCmdIfOpen({ type: "stop" });
   }
 }
 
 function setMode(mode) {
   if (mode === state.appMode) return;
-  if (fileBusy) {
-    setFileStatus("Wait for the current file to finish (or press Stop).", "warn");
+  if (state.fileBusy) {
+    setFileStatus("file_status_wait", "warn");
     return;
   }
   const isLive = mode === "live";
@@ -120,7 +124,7 @@ function setMode(mode) {
 
 modeLiveBtn.addEventListener("click", () => setMode("live"));
 modeFileBtn.addEventListener("click", () => setMode("file"));
-browseBtn.addEventListener("click", () => { if (!fileBusy) fileInput.click(); });
+browseBtn.addEventListener("click", () => { if (!state.fileBusy) fileInput.click(); });
 fileInput.addEventListener("change", () => {
   selectedFile = fileInput.files[0] || null;
   if (selectedFile) {
@@ -134,6 +138,6 @@ filePathEl.addEventListener("input", () => {
   // Typing a path supersedes a browsed file (and vice versa).
   selectedFile = null;
   fileInput.value = "";
-  transcribeBtn.disabled = fileBusy || !filePathEl.value.trim();
+  transcribeBtn.disabled = state.fileBusy || !filePathEl.value.trim();
 });
 transcribeBtn.addEventListener("click", startFileTranscript);

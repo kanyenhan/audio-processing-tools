@@ -71,6 +71,7 @@ export const settingsBtn = document.getElementById("settings-btn");
 export const settingsModal = document.getElementById("settings-modal");
 export const settingsCloseBtn = document.getElementById("settings-close");
 export const themeRadios = [...document.querySelectorAll('input[name="theme"]')];
+export const langRadios = [...document.querySelectorAll('input[name="ui-language"]')];
 
 // --- mutable state shared between modules ----------------------------------------------
 export const state = {
@@ -79,7 +80,14 @@ export const state = {
   userQuit: false,      // true after the user pressed Quit — no reconnects
   appMode: "live",      // "live" | "file"
   connectedWaiter: null, // resolved when a "connected" status arrives
+  fileBusy: false,      // a file transcription is in flight (transcribe button label)
   // LLM result block, created on demand and pinned directly below the
   // newest transcript content (ui.js keeps it pinned, llm.js fills it).
   llmOutputEl: null,
+  // Last rendered dynamic strings (key + args) so they can be re-rendered in
+  // the new language when the interface language changes. `literal` holds
+  // server-sent text that is not an i18n key.
+  lastStatus: null,     // { level, key|null, literal|null, args }
+  lastFileStatus: null, // { key|null, literal|null, cls, args }
+  lastLlmStatus: null,  // { key|null, literal|null, cls, args }
 };

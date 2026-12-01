@@ -20,6 +20,7 @@ import {
   langSelect,
 } from "./state.js";
 import { log } from "./ui.js";
+import { t, isKnownKey } from "./i18n.js";
 
 const LLM_URL_KEY = "whisper-live.llm-url";
 const LLM_MODEL_KEY = "whisper-live.llm-model";
@@ -28,17 +29,23 @@ let llmBusy = false;
 
 // The advanced panel's language dropdown must offer exactly the same
 // options as the main page's #language select — copy them once at startup
-// (the main list is the single source of truth).
-function syncLlmLanguageOptions() {
+// (the main list is the single source of truth).  Re-exported so a language
+// switch can re-copy the (translated) option labels.
+export function refreshLlmLanguageOptions() {
+  const prev = llmLangSel.value;
   llmLangSel.innerHTML = "";
   for (const opt of langSelect.options) {
     const copy = document.createElement("option");
     copy.value = opt.value;
-    copy.textContent = opt.textContent;
+    // "Auto detect" is translated; the rest are proper nouns (native names).
+    copy.textContent = opt.value === "auto" ? t("opt_auto") : opt.textContent;
     llmLangSel.appendChild(copy);
   }
+  if (prev && [...llmLangSel.options].some((o) => o.value === prev)) {
+    llmLangSel.value = prev;
+  }
 }
-syncLlmLanguageOptions();
+refreshLlmLanguageOptions();
 
 try {
   const savedUrl = localStorage.getItem(LLM_URL_KEY);
@@ -57,9 +64,18 @@ function setAdvancedOpen(open) {
   advancedPanel.parentElement.classList.toggle("adv-open", open);
 }
 
-function setLlmStatus(text, cls) {
-  llmStatusEl.textContent = text || "";
+export function setLlmStatus(textOrKey, cls, args) {
+  const key = isKnownKey(textOrKey) ? textOrKey : null;
+  state.lastLlmStatus = { key, literal: key ? null : textOrKey, cls: cls || "", args: args || {} };
+  llmStatusEl.textContent = key ? t(key, args) : (textOrKey || "");
   llmStatusEl.className = ("file-status " + (cls || "")).trim();
+}
+
+export function refreshLlmStatus() {
+  const s = state.lastLlmStatus;
+  if (!s) return;
+  llmStatusEl.textContent = s.key ? t(s.key, s.args) : (s.literal || "");
+  llmStatusEl.className = ("file-status " + (s.cls || "")).trim();
 }
 
 advancedBtn.addEventListener("click", () => {
@@ -112,18 +128,22 @@ function collectTranscriptText() {
 async function fetchLlmModels() {
   const url = llmUrlEl.value.trim();
   if (!url) {
-    setLlmStatus("Enter the LLM API URL first.", "warn");
+    setLlmStatus("llm_status_enter_url", "warn");
     return;
   }
   try { localStorage.setItem(LLM_URL_KEY, url); } catch { /* ignore */ }
   llmFetchModelsBtn.disabled = true;
-  setLlmStatus("Fetching model list...");
+  setLlmStatus("llm_status_fetching");
   try {
     const res = await fetch("/api/llm/models?url=" + encodeURIComponent(url));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);
     const models = data.models || [];
-    if (!models.length) throw new Error("Server returned no models.");
+    if (!models.length) {
+      setLlmStatus("llm_status_no_models", "err");
+      log(t("log_llm_fetch_failed", { error: "llm_status_no_models" }), "err");
+      return; // finally still runs (button re-enabled)
+    }
     llmModelSel.innerHTML = "";
     for (const id of models) {
       const opt = document.createElement("option");
@@ -135,11 +155,11 @@ async function fetchLlmModels() {
       const saved = localStorage.getItem(LLM_MODEL_KEY);
       if (saved && models.includes(saved)) llmModelSel.value = saved;
     } catch { /* ignore */ }
-    setLlmStatus(models.length + " model(s) found.");
-    log("LLM: " + models.length + " model(s) from " + url);
+    setLlmStatus("llm_status_models", "", { count: models.length });
+    log(t("log_llm_fetched", { count: models.length, url }));
   } catch (err) {
-    setLlmStatus("Fetch failed: " + err.message, "err");
-    log("LLM model fetch failed: " + err.message, "err");
+    setLlmStatus("llm_status_fetch_failed", "err", { error: err.message });
+    log(t("log_llm_fetch_failed", { error: err.message }), "err");
   } finally {
     llmFetchModelsBtn.disabled = false;
   }
@@ -153,21 +173,21 @@ async function runLlmAction(action, customPrompt) {
   const url = llmUrlEl.value.trim();
   const model = llmModelSel.value;
   if (!url) {
-    setLlmStatus("Enter the LLM API URL first.", "warn");
+    setLlmStatus("llm_status_enter_url", "warn");
     return;
   }
   if (!model) {
-    setLlmStatus("Fetch the model list and pick a model first.", "warn");
+    setLlmStatus("llm_status_pick_model", "warn");
     return;
   }
   customPrompt = (customPrompt || "").trim();
   if (action === "custom" && !customPrompt) {
-    setLlmStatus("Enter a custom prompt first.", "warn");
+    setLlmStatus("llm_status_enter_prompt", "warn");
     return;
   }
   const text = collectTranscriptText();
   if (!text) {
-    setLlmStatus("The transcript is empty - nothing to process.", "warn");
+    setLlmStatus("llm_status_empty", "warn");
     return;
   }
   llmBusy = true;
@@ -175,13 +195,11 @@ async function runLlmAction(action, customPrompt) {
   translateBtn.disabled = true;
   customPromptSubmitBtn.disabled = true;
   if (state.llmOutputEl) state.llmOutputEl.remove(); // a new result replaces the old one
-  const verb = action === "summarize"
-    ? "Summarizing"
-    : action === "translate"
-      ? "Translating"
-      : "Running custom prompt";
-  setLlmStatus(verb + " with " + model + "... (local models can take a while)");
-  log("LLM " + action + ": " + text.length + " chars to " + model + " @ " + url);
+  const verbKey = action === "summarize" ? "llm_verb_summarize"
+    : action === "translate" ? "llm_verb_translate"
+    : "llm_verb_custom";
+  setLlmStatus("llm_status_running", "", { verb: verbKey, model });
+  log(t("log_llm_action", { action, chars: text.length, model, url }));
   const started = Date.now();
   try {
     const res = await fetch("/api/llm/run", {
@@ -196,15 +214,16 @@ async function runLlmAction(action, customPrompt) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);
     const secs = ((Date.now() - started) / 1000).toFixed(1);
-    const label = (action === "summarize" ? "Summary"
-      : action === "translate" ? "Translation"
-      : "Custom prompt") + " · " + model;
-    showLlmOutput((data.text || "").trim() || "(empty response)", label);
-    setLlmStatus("Done in " + secs + "s.");
-    log("LLM " + action + " done (" + secs + "s)");
+    const labelKey = action === "summarize" ? "llm_label_summary"
+      : action === "translate" ? "llm_label_translation"
+      : "llm_label_custom";
+    const label = t(labelKey) + " · " + model;
+    showLlmOutput((data.text || "").trim() || t("llm_empty_response"), label);
+    setLlmStatus("llm_status_done", "", { secs });
+    log(t("log_llm_done", { action, secs }));
   } catch (err) {
-    setLlmStatus(action + " failed: " + err.message, "err");
-    log("LLM " + action + " failed: " + err.message, "err");
+    setLlmStatus("llm_status_failed", "err", { action, error: err.message });
+    log(t("log_llm_failed", { action, error: err.message }), "err");
   } finally {
     llmBusy = false;
     summarizeBtn.disabled = false;
