@@ -10,7 +10,7 @@
 
 import { settingsBtn, settingsModal, settingsCloseBtn, themeRadios, langRadios } from "./state.js";
 import { applyLanguage, LANGUAGES } from "./i18n.js";
-import { refreshDynamicStrings } from "./ui.js";
+import { refreshDynamicStrings, refreshMascotTheme } from "./ui.js";
 import { refreshTranscribeBtn } from "./file-mode.js";
 import { refreshLlmStatus, refreshLlmLanguageOptions } from "./llm.js";
 
@@ -36,6 +36,7 @@ function syncRadios(theme) {
 
 function setTheme(theme, { persist = true } = {}) {
   applyTheme(theme);
+  refreshMascotTheme(); // swap the mascot art to the matching variant
   syncRadios(theme);
   if (persist) {
     try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }

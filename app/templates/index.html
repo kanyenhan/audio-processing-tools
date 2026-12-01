@@ -31,10 +31,12 @@
        is positioned absolutely (css/base.css), so the centered 50%-width
        rows keep their page-relative geometry.  While a transcription is
        running (live mic or file) ui.js swaps the src to the looping
-       mascot-active.gif; when a run stops or finishes it plays the
-        one-shot mascot-done.gif once, then back to mascot.png. -->
+       mascot-active GIF; when a run stops or finishes it plays the
+        one-shot mascot-done GIF once, then back to the idle PNG.  Each
+        state has a dark and a light variant (mascot-dark.* / mascot-light.*),
+        swapped by ui.js when the theme changes. -->
   <div class="hero-zone">
-    <img class="hero-art" id="mascot" src="/static/assets/mascot.png"
+    <img class="hero-art" id="mascot" src="/static/assets/mascot-dark.png"
          data-i18n-alt="mascot_alt" alt="Transcriber mascot: a small robot in headphones writing on a clipboard" />
 
     <div class="mode-bar">

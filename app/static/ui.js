@@ -304,28 +304,60 @@ exportBtn.addEventListener("click", () => {
 });
 
 // ---------- mascot art (left gutter) ----------
-// Static mascot.png at idle; while a transcription is in flight (live
-// mic session or file processing) the src swaps to the looping
-// mascot-active.gif; when a run stops (live) or finishes (file) the src
-// swaps to mascot-done.gif, which plays exactly once and then falls back
-// to the idle PNG.  Browsers loop GIFs natively and expose no "ended"
-// event, so the one-shot is driven by a timer matching the done GIF's
-// total playback (30 frames × 100ms — keep in sync if the asset changes).
-// The call sites (live-mode.js, file-mode.js, ws.js) just pick the state
-// at their start/stop points.
-const MASCOT_IDLE_SRC = "/static/assets/mascot.png";
-const MASCOT_ACTIVE_SRC = "/static/assets/mascot-active.gif";
-const MASCOT_DONE_SRC = "/static/assets/mascot-done.gif";
-const MASCOT_DONE_MS = 3000; // one full playback of mascot-done.gif
+// Static idle PNG at rest; while a transcription is in flight (live mic or
+// file processing) the src swaps to the looping active GIF; when a run stops
+// (live) or finishes (file) the src swaps to the done GIF, which plays
+// exactly once and then falls back to the idle PNG.  Browsers loop GIFs
+// natively and expose no "ended" event, so the one-shot is driven by a timer
+// matching the done GIF's total playback (30 frames × 100ms — keep in sync
+// if the asset changes).  The call sites (live-mode.js, file-mode.js, ws.js)
+// just pick the state at their start/stop points.
+//
+// The art is theme-aware: each state has a dark and a light variant, picked
+// from the effective theme (the data-theme attribute on <html>; "system"
+// resolves via prefers-color-scheme).  refreshMascotTheme() re-applies the
+// current state with the new theme's src — called on theme change and when
+// the OS appearance flips while in "system" mode.
+const MASCOT_DONE_MS = 3000; // one full playback of the done GIF
+const MASCOT_SRC = {
+  dark: {
+    idle: "/static/assets/mascot-dark.png",
+    active: "/static/assets/mascot-active-dark.gif",
+    done: "/static/assets/mascot-done-dark.gif",
+  },
+  light: {
+    idle: "/static/assets/mascot-light.jpeg",
+    active: "/static/assets/mascot-active-light.gif",
+    done: "/static/assets/mascot-done-light.gif",
+  },
+};
 
-// Preload the animated versions so they start on the first frame of
-// activity (or celebration), not after a fetch.
-new Image().src = MASCOT_ACTIVE_SRC;
-new Image().src = MASCOT_DONE_SRC;
+function isLightTheme() {
+  const attr = document.documentElement.getAttribute("data-theme");
+  if (attr === "light") return true;
+  if (attr === "dark") return false;
+  // "system" (or unset): follow the OS appearance.
+  return window.matchMedia("(prefers-color-scheme: light)").matches;
+}
+
+function mascotSrc(kind) {
+  return MASCOT_SRC[isLightTheme() ? "light" : "dark"][kind];
+}
+
+// Preload both themes' animated versions so they start on the first frame of
+// activity (or celebration), not after a fetch — and so switching themes
+// mid-run doesn't flash an unloaded GIF.
+for (const theme of ["dark", "light"]) {
+  new Image().src = MASCOT_SRC[theme].active;
+  new Image().src = MASCOT_SRC[theme].done;
+}
 
 let mascotDoneTimer = null; // pending fall-back from the done GIF to idle
+let currentMascotKind = "idle"; // which state the art is currently showing
 
-function setMascotSrc(src) {
+function setMascotSrc(kind) {
+  currentMascotKind = kind;
+  const src = mascotSrc(kind);
   if (mascotEl.getAttribute("src") !== src) mascotEl.setAttribute("src", src);
 }
 
@@ -339,19 +371,35 @@ function cancelMascotDone() {
 export function setMascotActive(active) {
   // A new run (or a failure reset) supersedes a one-shot done playback.
   cancelMascotDone();
-  setMascotSrc(active ? MASCOT_ACTIVE_SRC : MASCOT_IDLE_SRC);
+  setMascotSrc(active ? "active" : "idle");
 }
 
-// One-shot: play mascot-done.gif once, then fall back to the idle PNG.
+// One-shot: play the done GIF once, then fall back to the idle PNG.
 // A second call while it is already playing is a no-op, so the in-flight
 // timer remains the only path back to idle.
 export function playMascotDone() {
-  if (mascotEl.getAttribute("src") === MASCOT_DONE_SRC) return;
+  if (currentMascotKind === "done") return;
   cancelMascotDone();
-  setMascotSrc(MASCOT_DONE_SRC);
+  setMascotSrc("done");
   mascotDoneTimer = setTimeout(() => {
     mascotDoneTimer = null;
-    setMascotSrc(MASCOT_IDLE_SRC);
+    setMascotSrc("idle");
   }, MASCOT_DONE_MS);
 }
+
+// Re-apply the current state with the new theme's src.  Called on theme
+// change (settings.js) and when the OS appearance flips while in "system"
+// mode.  No-op when the effective theme didn't change.
+export function refreshMascotTheme() {
+  setMascotSrc(currentMascotKind);
+}
+
+window.matchMedia("(prefers-color-scheme: light)").addEventListener(
+  "change",
+  refreshMascotTheme,
+);
+
+// Apply the correct theme's art on load (the static HTML ships the dark
+// default; this swaps it before first paint when the saved theme is light).
+refreshMascotTheme();
 
