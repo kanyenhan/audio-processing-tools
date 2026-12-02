@@ -15,6 +15,7 @@
 //   chrome.js    Quit button, log console, splitter
 
 import "./i18n-init.js"; // apply saved interface language on load (side-effect import, first)
+import "./custom-select.js"; // custom dropdown component (side-effect import)
 import "./live-mode.js";
 import "./file-mode.js";
 import "./llm.js";

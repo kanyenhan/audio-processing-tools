@@ -20,6 +20,7 @@ import {
   langSelect,
 } from "./state.js";
 import { log } from "./ui.js";
+import { refreshCustomSelect } from "./custom-select.js";
 import { t, isKnownKey } from "./i18n.js";
 
 const LLM_URL_KEY = "whisper-live.llm-url";
@@ -44,6 +45,7 @@ export function refreshLlmLanguageOptions() {
   if (prev && [...llmLangSel.options].some((o) => o.value === prev)) {
     llmLangSel.value = prev;
   }
+  refreshCustomSelect(llmLangSel);
 }
 refreshLlmLanguageOptions();
 
@@ -53,6 +55,7 @@ try {
   const savedLang = localStorage.getItem(LLM_LANG_KEY);
   if (savedLang && llmLangSel.querySelector(`option[value="${savedLang}"]`)) {
     llmLangSel.value = savedLang;
+    refreshCustomSelect(llmLangSel);
   }
 } catch { /* ignore (private mode etc.) */ }
 
@@ -153,7 +156,10 @@ async function fetchLlmModels() {
     }
     try {
       const saved = localStorage.getItem(LLM_MODEL_KEY);
-      if (saved && models.includes(saved)) llmModelSel.value = saved;
+      if (saved && models.includes(saved)) {
+        llmModelSel.value = saved;
+        refreshCustomSelect(llmModelSel);
+      }
     } catch { /* ignore */ }
     setLlmStatus("llm_status_models", "", { count: models.length });
     log(t("log_llm_fetched", { count: models.length, url }));

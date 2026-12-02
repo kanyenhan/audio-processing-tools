@@ -1,0 +1,102 @@
+/* Responsive / mobile overrides — imported last so these win the cascade.
+   Breakpoints: 768px (tablets / large phones) and 480px (small phones). */
+
+@media (max-width: 768px) {
+  /* Header */
+  header { padding: 10px 14px; row-gap: 8px; }
+  h1 { font-size: 15px; }
+  .header-right { gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  #status { font-size: 12px; gap: 6px; }
+  #status-text { display: none; } /* keep the dot only */
+  header .icon-btn, #settings-btn { width: 40px; height: 40px; }
+  #advanced-btn, #quit-btn { padding: 8px 12px; font-size: 13px; }
+
+  /* Mode bar + controls: full width, stacked */
+  .mode-bar { padding: 10px 14px 0; }
+  .mode-bar .mode-toggle { width: 100%; max-width: 420px; }
+  .mode-btn { padding: 12px 10px; font-size: 14px; }
+
+  .controls { padding: 12px 14px; gap: 10px; }
+  .options-row { flex-direction: column; align-items: stretch; gap: 10px; width: 100%; }
+  .options-row .field { width: 100%; }
+  .options-row .field > span { font-size: 12px; }
+  .options-row select, .options-row input[type="text"] { min-width: 0; width: 100%; font-size: 16px; } /* 16px avoids iOS zoom */
+  .field.toggle { padding-bottom: 0; justify-content: space-between; }
+  .field.toggle > span { white-space: normal; font-size: 14px; }
+
+  .file-row { flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+  .file-row input[type="text"] { width: 100%; min-width: 0; font-size: 16px; }
+  .file-row button { width: 100%; padding: 12px; }
+
+  #live-panel, #transcribe-panel { width: 100%; max-width: 420px; }
+  #live-panel button, #transcribe-panel button { padding: 12px; font-size: 15px; }
+
+  /* Buttons / touch targets */
+  button { min-height: 44px; }
+  .switch { width: 44px; height: 26px; }
+  .switch-slider::before { width: 20px; height: 20px; }
+  .switch input:checked + .switch-slider::before { transform: translateX(18px); }
+  .switch.sm { width: 36px; height: 22px; }
+  .switch.sm .switch-slider::before { width: 16px; height: 16px; }
+  .switch.sm input:checked + .switch-slider::before { transform: translateX(14px); }
+
+  /* Bottom split */
+  .bottom-split { margin: 10px 12px 8px; }
+  body.logs-hidden .bottom-split { margin-bottom: 64px; }
+
+  /* Transcript header */
+  .transcript-header { flex-wrap: wrap; gap: 8px; padding: 8px 12px; font-size: 12px; }
+  .transcript-header .header-actions { flex-wrap: wrap; gap: 8px; }
+  .font-toggle button { padding: 10px 14px; font-size: 16px; }
+  .meta-toggle { font-size: 12px; gap: 6px; }
+  #clear-btn { padding: 8px 12px; min-height: 36px; }
+
+  .transcript { padding: 12px; line-height: 1.6; }
+  .transcript-footer { padding: 8px 10px; }
+  #export-btn { min-height: 44px; padding: 10px 18px; }
+
+  /* Advanced panel becomes a full-width overlay sheet */
+  .transcript-row { position: relative; flex-direction: column; }
+  #advanced-panel {
+    position: absolute; inset: 0; z-index: 5; border-radius: 10px;
+    width: 100% !important; /* full-width overlay geometry */
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 0.25s ease, visibility 0.25s ease;
+  }
+  #advanced-panel.open {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    border-left: none;
+  }
+  .advanced-header, .advanced-body { width: auto; }
+  #advanced-panel input[type="text"], #advanced-panel select { font-size: 18px; padding: 12px 14px; min-height: 52px; }
+  .advanced-actions button, #custom-prompt-submit { min-height: 44px; }
+
+  /* Log console */
+  #log { font-size: 11px; min-height: 36px; }
+
+  /* Logs pill */
+  .logs-toggle { right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 8px 10px; font-size: 12px; }
+
+  /* Toast */
+  #toast-container { top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); left: 12px; right: 12px; align-items: stretch; }
+  .toast { max-width: none; font-size: 14px; padding: 12px 16px; }
+
+  /* Settings modal */
+  .modal-card { width: calc(100vw - 24px); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 16px; }
+  .theme-option { min-height: 48px; padding: 12px; }
+}
+
+@media (max-width: 480px) {
+  header { padding: 8px 10px; }
+  h1 { font-size: 13px; }
+  .header-right { gap: 6px; }
+  #advanced-btn, #quit-btn { padding: 8px 9px; font-size: 12px; }
+  #settings-btn { width: 38px; height: 38px; }
+
+  .mode-bar { padding: 8px 10px 0; }
+  .controls { padding: 10px 10px; gap: 8px; }
+  .bottom-split { margin: 8px 10px 6px; }
+  .transcript-header { padding: 8px 10px; }
+  #export-btn span { display: none; } /* icon-only export on tiny screens */
+  #export-btn { padding: 10px 14px; }
+}

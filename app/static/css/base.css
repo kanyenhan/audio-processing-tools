@@ -69,6 +69,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh; /* dynamic viewport height (mobile browser toolbars) */
 }
 
 header {

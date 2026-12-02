@@ -9,3 +9,5 @@
 @import url("css/advanced.css");  /* Advanced side panel (LLM post-processing) */
 @import url("css/toast.css");     /* Toast notifications (start / stop transcription) */
 @import url("css/settings.css");  /* Settings gear + theme modal */
+@import url("css/custom-select.css"); /* Custom dropdown component */
+@import url("css/responsive.css"); /* Mobile / small-viewport overrides (imported last) */
