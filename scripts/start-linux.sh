@@ -37,9 +37,14 @@ if [ -z "${WHISPER_LIVE_DEDICATED:-}" ]; then
   fi
 fi
 
-HOST=127.0.0.1
+# Bind to all interfaces so other devices on the local network can reach
+# the app; the browser is still opened locally (127.0.0.1) and the LAN URL
+# is printed below so other devices know how to connect.
+HOST=0.0.0.0
 PORT=8080
-URL="http://${HOST}:${PORT}"
+URL="http://127.0.0.1:${PORT}"
+LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+LAN_URL="http://${LAN_IP}:${PORT}"
 
 # --- 1. poetry + dependencies -------------------------------------------
 if ! command -v poetry >/dev/null 2>&1; then
@@ -89,6 +94,9 @@ trap 'kill "$OPENER_PID" 2>/dev/null || true' EXIT
 
 # --- 3. start the app -----------------------------------------------------
 echo "Starting Whisper Live Transcriber at ${URL}"
+if [ -n "${LAN_IP}" ]; then
+  echo "   LAN access (other devices): ${LAN_URL}"
+fi
 poetry run python -m uvicorn app.main:app --host "$HOST" --port "$PORT"
 
 # The app exited (Quit button, Ctrl-C, or the browser window was closed —

@@ -9,9 +9,12 @@ rem ============================================================
 setlocal EnableExtensions
 cd /d "%~dp0.."
 
-set "HOST=127.0.0.1"
+rem Bind to all interfaces so other devices on the local network can reach
+rem the app; the browser is still opened locally (127.0.0.1) and the LAN
+rem URL(s) are printed below so other devices know how to connect.
+set "HOST=0.0.0.0"
 set "PORT=8080"
-set "URL=http://%HOST%:%PORT%"
+set "URL=http://127.0.0.1:%PORT%"
 rem Mark the app as running in its dedicated window+console pair so that
 rem closing the browser window also stops the app (and thus this console).
 set "WHISPER_LIVE_DEDICATED=1"
@@ -35,6 +38,8 @@ start "open-browser" /min powershell -NoProfile -ExecutionPolicy Bypass -Command
 
 rem --- 3. start the app ---------------------------------------------------
 echo Starting Whisper Live Transcriber at %URL%
+echo   LAN access (other devices):
+powershell -NoProfile -Command "Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notmatch 'Loopback' } | ForEach-Object { Write-Host ('     http://' + $_.IPAddress + ':%PORT%') }"
 poetry run python -m uvicorn app.main:app --host %HOST% --port %PORT%
 
 rem A double-clicked console window closes on its own once the bat reaches

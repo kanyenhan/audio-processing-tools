@@ -121,7 +121,7 @@ Manual:
 ```bash
 poetry install
 
-poetry run uvicorn app.main:app --host 127.0.0.1 --port 8080
+poetry run uvicorn app.main:app --host 0.0.0.0 --port 8080
 ```
 
 Open **http://localhost:8080**, pick a model (and language if desired),
@@ -129,6 +129,16 @@ allow microphone access, and press **Start**.
 
 > Note: `localhost` is a secure context, so browser microphone access works
 > over plain `http://`.
+
+**Access from other devices on the local network**: the start scripts bind to
+`0.0.0.0` (all interfaces) and print the LAN URL(s) at startup, e.g.
+`http://192.168.1.42:8080` — open that from another device on the same
+network (make sure the firewall allows inbound TCP 8080). Note that plain
+`http://<LAN-IP>` is **not** a secure context, so browser microphone access
+(live transcription) will be blocked on those devices; file transcription and
+all other features still work. For live mic access from another device you
+need HTTPS (e.g. a reverse proxy with a trusted certificate) or to use the
+local browser on the host machine.
 
 **First run downloads the model** (e.g. `turbo` ≈ 1.6 GB) from Hugging Face
 into `.cache/whisper-ctranslate2/` (gitignored); the UI shows a
