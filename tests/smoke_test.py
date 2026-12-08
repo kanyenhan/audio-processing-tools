@@ -289,6 +289,17 @@ async def main():
                 assert file_done.get("segments", 0) >= 1, "expected >=1 segment"
                 assert file_transcripts >= 1, "no transcript for file"
                 assert file_done.get("duration_s", 0) > 0, "missing duration_s"
+                # End-of-transcription summary fields (fake mode: vad_removed
+                # is None per segment, so the VAD total stays 0).
+                assert isinstance(file_done.get("words"), int) and file_done["words"] >= 1, (
+                    "missing/invalid words field"
+                )
+                assert isinstance(file_done.get("transcribe_s"), (int, float)) and (
+                    file_done["transcribe_s"] >= 0
+                ), "missing/invalid transcribe_s field"
+                assert isinstance(file_done.get("vad_removed_s"), (int, float)) and (
+                    file_done["vad_removed_s"] >= 0
+                ), "missing/invalid vad_removed_s field"
 
                 # 2d. file mode error path: nonexistent path
                 await ws.send(json.dumps({"type": "file", "path": "/nonexistent/nope.wav"}))

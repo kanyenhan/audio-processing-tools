@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections.abc import Coroutine
 from pathlib import Path
@@ -55,6 +56,26 @@ def spawn(coro: Coroutine, *, name: str | None = None) -> asyncio.Task:
     return task
 
 
+#: CJK ideographs + kana: these scripts write words as characters (no spaces),
+#: so each such character counts as one word in a transcript tally.
+_CJK_WORD_RE = re.compile(r"[぀-ヿ㐀-䶿一-鿿豈-﫿]")
+#: Every other run of letters/digits (Latin, Hangul, Cyrillic, …) is one word —
+#: the usual whitespace-delimited notion, applied to non-CJK scripts.
+_OTHER_WORD_RE = re.compile(r"[^\W_]+")
+
+
+def count_words(text: str) -> int:
+    """Word count of a transcript, safe for mixed scripts.
+
+    Chinese and Japanese are written without spaces, so each CJK ideograph /
+    kana character counts as one word; every other run of letters/digits
+    (Latin, Hangul, Cyrillic, …) counts as one word.  Punctuation never
+    counts.  Used for the file-mode end-of-transcription summary.
+    """
+    cjk = _CJK_WORD_RE.sub(" ", text)
+    return len(_CJK_WORD_RE.findall(text)) + len(_OTHER_WORD_RE.findall(cjk))
+
+
 class TranscriptionSession:
     """Buffers incoming PCM16 audio, segments it into utterances, and
     transcribes each utterance with the in-process whisper-ctranslate2
@@ -81,6 +102,10 @@ class TranscriptionSession:
         self._processing_file = False
         #: Number of segments successfully transcribed this session.
         self._processed = 0
+        #: Words transcribed this session (file-mode summary; see count_words).
+        self._words = 0
+        #: Seconds the VAD filter dropped across all segments this session.
+        self._vad_removed_s = 0.0
 
     # -- public state ---------------------------------------------------
 
@@ -91,6 +116,14 @@ class TranscriptionSession:
     @property
     def processed_count(self) -> int:
         return self._processed
+
+    @property
+    def word_count(self) -> int:
+        return self._words
+
+    @property
+    def vad_removed_seconds(self) -> float:
+        return self._vad_removed_s
 
     @property
     def is_processing_file(self) -> bool:
@@ -171,6 +204,13 @@ class TranscriptionSession:
         if not text:
             return
         self._processed += 1
+        # Accumulate the file-mode summary stats (word count, VAD-filtered
+        # time).  Live mode ignores them; a file run always starts a fresh
+        # session, so these are exactly the per-file totals.
+        self._words += count_words(text)
+        vad = result.get("vad_removed")
+        if isinstance(vad, (int, float)) and vad > 0:
+            self._vad_removed_s += float(vad)
         language = result.get("language") or self.language
         if not isinstance(language, str):  # defensive; transcriber should return a string
             language = self.language
@@ -236,6 +276,7 @@ async def transcribe_file(
     pipeline: 16 kHz decode → SpeechSegmenter → per-segment process_segment
     (so transcript + pipelined translation follow-ups stream back exactly
     like live mode), ending with a ``file_done`` message."""
+    t0 = time.perf_counter()
     file = Path(path).expanduser()
     if not file.is_file():
         await browser_ws.send_json({"type": "error", "message": f"File not found: {path}"})
@@ -305,6 +346,12 @@ async def transcribe_file(
                 "filename": filename,
                 "duration_s": round(duration_s, 1),
                 "segments": session.processed_count,
+                # End-of-transcription summary: word count, wall-clock time
+                # the whole file pipeline took, and the total seconds the
+                # VAD filter dropped across all segments.
+                "words": session.word_count,
+                "transcribe_s": round(time.perf_counter() - t0, 1),
+                "vad_removed_s": round(session._vad_removed_s, 1),
             }
         )
         if session.processed_count == 0:

@@ -345,9 +345,13 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
        "processing_file", ...}
       {"type": "error"|"warning", "message": "..."}
       {"type": "file_done", "filename": "a.mp3", "duration_s": 61.2,
-       "segments": 7}
+       "segments": 7, "words": 128, "transcribe_s": 3.4,
+       "vad_removed_s": 1.8}
        (file mode: sent once the whole file has been fed through the
-       pipeline; the per-utterance messages below keep streaming)
+       pipeline; the per-utterance messages below keep streaming.
+       words / transcribe_s / vad_removed_s are the end-of-transcription
+       summary: word count, wall-clock seconds the file pipeline took,
+       and seconds the VAD filter dropped across all segments)
       {"text": "...", "is_final": true, "language": "en", "duration": 6.5,
        "vad_removed": 1.4, "ts": 1794106083000}
        (one per completed utterance; sent as soon as the fast transcribe

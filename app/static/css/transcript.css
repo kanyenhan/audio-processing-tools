@@ -153,6 +153,15 @@ body.transcript-meta-hidden .transcript .segment .meta { display: none; }
   color: var(--accent);
   font-size: calc(var(--transcript-size) * 0.875);
 }
+/* File mode: end-of-transcription summary line (word count · transcription
+   time · VAD-filtered time).  Muted metadata, same family as the per-segment
+   meta lines — it closes the transcript, so it sits after the last paragraph. */
+.transcript .file-summary {
+  margin-top: 12px;
+  font-size: calc(var(--transcript-size) * 0.75);
+  color: var(--muted);
+  font-family: ui-monospace, Menlo, monospace;
+}
 /* LLM result (advanced-panel summarize / translate) — pinned directly
    below the original transcription in the transcript area.  Amber accent
    to tell it apart from the blue whisper-translation lines. */

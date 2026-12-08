@@ -150,6 +150,36 @@ export function appendFileTranslation(text) {
   refreshExportBtn();
 }
 
+// ---------- file-mode end-of-transcription summary line ----------
+
+let fileSummaryEl = null;
+let fileSummaryStats = null; // last file_done payload, for language-switch re-render
+
+// "128 words · transcription time 3.4s · VAD filtered 1.8s" — the VAD part
+// only appears when the filter actually dropped audio.
+export function fileSummaryText(msg) {
+  const parts = [t("summary_words", { count: msg.words })];
+  parts.push(t("summary_transcribe_time", { time: formatSeconds(msg.transcribe_s) }));
+  if (typeof msg.vad_removed_s === "number" && msg.vad_removed_s > 0) {
+    parts.push(t("summary_vad_filtered", { vad: formatSeconds(msg.vad_removed_s) }));
+  }
+  return parts.join(" · ");
+}
+
+// Appended as the last child of the transcript when a file run finishes, so
+// it reads as the closing line of the transcription.  Excluded from the
+// export (it is metadata, not transcript text — see transcriptIsEmpty and
+// the export loop below) and cleared by resetTranscript like everything else.
+export function appendFileSummary(msg) {
+  fileSummaryStats = msg;
+  fileSummaryEl = document.createElement("div");
+  fileSummaryEl.className = "file-summary";
+  fileSummaryEl.textContent = fileSummaryText(msg);
+  transcriptEl.appendChild(fileSummaryEl);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+  refreshExportBtn();
+}
+
 export function setFileStatus(textOrKey, cls, args) {
   const key = isKnownKey(textOrKey) ? textOrKey : null;
   state.lastFileStatus = { key, literal: key ? null : textOrKey, cls: cls || "", args: args || {} };
@@ -161,6 +191,8 @@ export function resetTranscript() {
   partialEl = null;
   fileTextEl = null;
   fileTrEl = null;
+  fileSummaryEl = null;
+  fileSummaryStats = null;
   transcriptEl.innerHTML = "";
   const span = document.createElement("span");
   span.className = "muted";
@@ -232,12 +264,14 @@ applyMetaToggle();
 // ---------- transcript export ----------
 
 function transcriptIsEmpty() {
-  // Only the empty-state placeholder, the in-flight partial, and/or the LLM
-  // result block (post-processing, not transcription) remain.
+  // Only the empty-state placeholder, the in-flight partial, the file-mode
+  // summary line, and/or the LLM result block (post-processing, not
+  // transcription) remain.
   return [...transcriptEl.children].every(
     (n) =>
       n.classList.contains("partial") ||
       n.classList.contains("muted") ||
+      n.classList.contains("file-summary") ||
       n.classList.contains("llm-output"),
   );
 }
@@ -261,6 +295,7 @@ export function refreshDynamicStrings() {
     fileStatusEl.textContent = f.key ? t(f.key, f.args) : (f.literal || "");
     fileStatusEl.className = `file-status ${f.cls || ""}`.trim();
   }
+  if (fileSummaryEl) fileSummaryEl.textContent = fileSummaryText(fileSummaryStats);
   if (transcriptIsEmpty()) {
     transcriptEl.innerHTML = "";
     const span = document.createElement("span");
@@ -273,11 +308,13 @@ export function refreshDynamicStrings() {
 exportBtn.addEventListener("click", () => {
   const parts = [];
   for (const node of transcriptEl.children) {
-    // Skip the empty-state placeholder, the tentative in-flight line, and
-    // the LLM result (the export stays the transcription itself).
+    // Skip the empty-state placeholder, the tentative in-flight line, the
+    // file-mode summary line, and the LLM result (the export stays the
+    // transcription itself).
     if (
       node.classList.contains("partial") ||
       node.classList.contains("muted") ||
+      node.classList.contains("file-summary") ||
       node.classList.contains("llm-output")
     ) continue;
     const text = node.innerText.trim().split("\n").map((l) => l.trim()).join("\n");

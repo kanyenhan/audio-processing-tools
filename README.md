@@ -26,7 +26,9 @@ the `WHISPER_LIVE_TRANSLATE_MODEL` fallback while `turbo` transcribes).
 
 **File mode** — the same pipeline applied to a whole file: the transcript
 renders as one continuous paragraph (no per-utterance timestamps) with the
-English translation as a second paragraph.
+English translation as a second paragraph, closed by a muted summary line:
+word count · transcription time · VAD-filtered time (the last only when the
+filter actually dropped audio).
 
 ![File mode](docs/images/file-mode.png)
 

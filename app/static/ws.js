@@ -6,6 +6,7 @@ import { state, transcriptEl } from "./state.js";
 import {
   appendTranscript,
   appendFileTranslation,
+  appendFileSummary,
   formatSeconds,
   log,
   setFileStatus,
@@ -124,6 +125,7 @@ export function handleServerMessage(msg) {
       setStatus("idle", "status_idle");
       showToast(t("toast_finished", { filename: msg.filename }), "stop");
       setFileStatus("file_done_status", "", { filename: msg.filename, segments: msg.segments, duration: formatSeconds(msg.duration_s) });
+      appendFileSummary(msg);
       log(t("log_file_done", { filename: msg.filename, segments: msg.segments, duration_s: msg.duration_s }));
       break;
     default:

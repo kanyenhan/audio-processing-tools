@@ -99,6 +99,9 @@ export default {
   file_status_failed: "失敗 — 請查看日誌。",
   file_status_wait: "請等待目前檔案完成（或按下停止）。",
   file_done_status: "{filename}：{segments} 段 · {duration} 音訊",
+  summary_words: "{count} 個字",
+  summary_transcribe_time: "轉錄時間 {time}",
+  summary_vad_filtered: "VAD 過濾 {vad}",
 
   // toast texts (transient — created in the current language)
   toast_started: "逐字稿已開始 — 即時麥克風",
