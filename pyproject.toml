@@ -37,6 +37,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Chinese punctuation in prompt strings is intentional (see module docstring).
 "app/transcriber.py" = ["RUF001"]
+# Chinese fixture text is intentional (TTS input for the ZH screenshot segments).
+"tests/capture_screenshots.py" = ["RUF001"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's File/Query/etc. defaults are the framework's idiomatic pattern.

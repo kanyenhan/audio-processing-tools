@@ -10,6 +10,41 @@ PCM16), streams it via websocket to a local FastAPI app, and transcribes it
 (CTranslate2 + faster-whisper — up to 4x faster than openai/whisper at the
 same accuracy while using less memory).
 
+### Screenshots
+
+All of the screenshots below are real captures of the running app — every one
+was produced by [`tests/capture_screenshots.py`](tests/capture_screenshots.py),
+which drives headless Google Chrome over CDP, feeds deterministic TTS speech
+through the genuine mic path, and lets the real Whisper pipeline do the work
+(regenerate them with `poetry run python tests/capture_screenshots.py`).
+
+**Live mode** — timestamped segments appear as utterances are transcribed; the
+Chinese segment shows its English translation line beneath it (translated by
+the `WHISPER_LIVE_TRANSLATE_MODEL` fallback while `turbo` transcribes).
+
+![Live mode](docs/images/live-mode.png)
+
+**File mode** — the same pipeline applied to a whole file: the transcript
+renders as one continuous paragraph (no per-utterance timestamps) with the
+English translation as a second paragraph.
+
+![File mode](docs/images/file-mode.png)
+
+**Advanced (LLM post-processing)** — the slide-out panel sends the transcript
+to an OpenAI-compatible server; the summary appears in a collapsible block
+below the transcript.
+
+![Advanced LLM panel](docs/images/llm-panel.png)
+
+**Settings** — theme (Dark / Light / System Default) and interface language
+(English / 繁體中文), persisted in `localStorage`.
+
+![Settings](docs/images/settings-modal.png)
+
+**Light theme** — the whole UI in light mode.
+
+![Light theme](docs/images/light-theme.png)
+
 ### Features
 
 - **Start / Stop** button to begin and end transcription
@@ -26,7 +61,7 @@ same accuracy while using less memory).
     `WHISPER_LIVE_TRANSLATE_MODEL=large-v3` (any translate-capable model) to
     use a second model for the translation pass while turbo does the
     transcription; without it the UI warns instead of translating
-   - Transcription and translation are **pipelined**: each pass runs on its
+  - Transcription and translation are **pipelined**: each pass runs on its
      own model instance (separate lock, worker thread), so the original
      transcript appears as soon as the fast pass finishes and its translation
      arrives ~1 s later as a follow-up while the next utterance is already
@@ -40,7 +75,12 @@ same accuracy while using less memory).
   by utterance and render as **continuous paragraphs** (no per-utterance
   timestamps), with the English translation as a second continuous
   paragraph. A typed path is read by the local app, so it can point at any
-  file on your own machine
+  file on your own machine. Browse-picked files are uploaded via
+  `POST /api/upload`, saved under the system temp dir
+  (`whisper-live-uploads/`) as `upload_<timestamp><ext>`, and swept on each
+  upload once older than an hour; the file picker limits the choice to
+  `audio/*` (`app/file_audio.py` also defines an extension whitelist and a
+  100 MB cap)
 - **Live utterance segmentation**: audio is buffered in 30 ms blocks and
   segmented on speech activity (RMS volume threshold + vocal-frequency
   check), so the model only runs on actual utterances
@@ -54,9 +94,28 @@ same accuracy while using less memory).
   transcript to a local OpenAI-compatible LLM (e.g. LM Studio at
   `http://127.0.0.1:1234/v1`) - enter the server URL, fetch its model list,
   pick a model, choose the **output language** (the same options as the main
-  page's Language dropdown; applies to both Summarize and Translate), then
-  Summarize or Translate the transcript
-- **Live transcript** text area fed by the transcriber
+  page's Language dropdown; for Summarize, auto means the language of the
+  transcription, for Translate it means English), then Summarize or Translate
+  the transcript; the reply appears in a collapsible **LLM result** block
+  below the transcript
+  - A collapsible **Custom prompt** section sends your own instruction
+    verbatim as the system prompt (it fully replaces the built-in one, so
+    you control the output language too); one-click preset buttons
+    (Pirate, Caveman, Rapper) fill the box with ready-made persona prompts
+    to edit or replace before submitting
+- **Live transcript** text area fed by the transcriber, with header
+  controls: font size −/+ (12–28 px), a **Timestamps** toggle that shows or
+  hides each segment's `[HH:MM:SS] lang · Xs audio · VAD −Ys` meta line
+  (the choice also applies to the exported file), and **Clear**
+- **Export transcript**: downloads the current transcript as a timestamped
+  `.txt` file (transcription only — Whisper translations and LLM results
+  are not included)
+- **Settings** (gear button in the header): theme (**Dark / Light / System
+  Default** — System follows the OS appearance) and interface language
+  (**English / 繁體中文**); both persist in the browser's `localStorage`
+- **Toast** notifications confirm start/stop/file completion, and a
+  theme-aware mascot animates through idle → active (looping GIF while
+  transcribing) → done (one-shot) states
 - **Resizable transcript / log split**: drag the divider between the two
   panels to resize them; a **Logs** slide toggle in the bottom-right corner
   shows/hides the log console (hidden by default)
@@ -167,9 +226,12 @@ translation) is identical to live mode — only the rendering differs
 ```
 
 - Browser → app: `{"type":"start","model":"turbo","language":...}`,
-  `{"type":"stop"}`, and binary PCM16 frames (~4 KB / ~250 ms chunks).
+  `{"type":"set_translate","translate":bool}` (the Translate toggle, which
+  can be flipped mid-session), `{"type":"stop"}`, and binary PCM16 frames
+  (~4 KB / ~250 ms chunks).
 - App → browser: `{"type":"status", ...}` (`loading_model`, `connected`,
-  `idle`, `disconnected`), `{"type":"error"|"warning", ...}`, plus one
+  `processing_file`, `idle`, `disconnected`),
+  `{"type":"error"|"warning", ...}`, plus one
   `{"text": "...", "is_final": true, "language": "en", "duration": 6.5,
   "vad_removed": 1.4, "ts": <epoch ms>}` per completed utterance — rendered
   in the UI as separate paragraphs, each prefixed with
@@ -196,6 +258,28 @@ The live/VAD tuning follows
 | Min silence duration | `900 ms` | `app/transcriber.py` |
 | Max speech duration | `30 s` | both (longer utterances are flushed) |
 
+### HTTP API
+
+The app also serves plain JSON HTTP endpoints (they back the UI and can be
+used from curl or scripts too):
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /` | Serves the web UI |
+| `POST /api/upload` | Multipart audio upload for file mode; returns `{"path": ..., "filename": ...}` (the browser then sends `{"type":"file","path":...}` over `/ws`) |
+| `GET /api/llm/models?url=<base>` | Proxies the LLM server's OpenAI-compatible `/models` endpoint; returns `{"models": [...]}` |
+| `POST /api/llm/run` | Body `{"url", "model", "action", "text", "language", "prompt"}` → `{"action", "model", "text"}`; `action` is `summarize`, `translate` or `custom` (custom requires `prompt`) |
+| `POST /api/quit` | Graceful shutdown (same as `Ctrl-C`; returns `{"status": "quitting"}`) |
+| `WS /ws` | The browser websocket — protocol documented under "How it works" |
+
+### Environment variables
+
+| Variable | Default | Effect | Where |
+| --- | --- | --- | --- |
+| `WHISPER_LIVE_TRANSLATE_MODEL` | unset | Model used for the English translation pass when the selected model cannot translate (e.g. `turbo`); lazily loaded, preloaded at session start | `app/transcriber.py` |
+| `WHISPER_LIVE_FAKE_TRANSCRIBER` | unset | `1`/`true` replaces the Whisper model with a scripted fake transcriber — no model download needed (used by the smoke test) | `app/transcriber.py` |
+| `WHISPER_LIVE_DEDICATED` | unset | `1` enables dedicated-window auto-stop: the app `SIGTERM`s itself a few seconds after its last browser connection drops (set by the start scripts) | `app/main.py` |
+
 ### Tests
 
 ```bash
@@ -205,5 +289,12 @@ WHISPER_LIVE_FAKE_TRANSCRIBER=1 poetry run python tests/smoke_test.py
 
 Set `WHISPER_LIVE_FAKE_TRANSCRIBER=1` any time you want to exercise the app
 without loading a model.
+
+The UI screenshots in [`docs/images/`](docs/images) are regenerated by the
+capture harness (headless Chrome + CDP, real pipeline):
+
+```bash
+poetry run python tests/capture_screenshots.py
+```
 
 
