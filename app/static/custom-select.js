@@ -29,6 +29,19 @@ function initSelect(select) {
   select.parentNode.insertBefore(wrapper, select);
   wrapper.appendChild(select); // hidden source of truth (CSS hides it)
 
+  // The hidden native select is a labelable descendant of the surrounding
+  // <label class="field">: a tap on any non-interactive content inside that
+  // label (the caption text, an option row, the padding) would otherwise run
+  // the label's activation behavior and forward the click to the select,
+  // popping the OS-native picker on touch devices.  Canceling the click's
+  // default action here suppresses exactly that forwarding; propagation is
+  // untouched, so the button/option handlers below still run as before.
+  const fieldLabel = select.closest("label");
+  if (fieldLabel && !fieldLabel.dataset.csNoForward) {
+    fieldLabel.dataset.csNoForward = "1";
+    fieldLabel.addEventListener("click", (e) => e.preventDefault(), true);
+  }
+
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "custom-select-btn";
