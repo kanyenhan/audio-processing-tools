@@ -46,8 +46,9 @@ def main() -> int:
     # Install into the environment running this script (the app's venv).
     # --ignore-requires-python overrides kokoro/misaki's "<3.13" cap; both
     # packages are pure Python / ship compatible wheels, so it is safe here.
-    rc = run([sys.executable, "-m", "pip", "install", "--ignore-requires-python",
-              "-r", str(REQ_FILE)])
+    rc = run(
+        [sys.executable, "-m", "pip", "install", "--ignore-requires-python", "-r", str(REQ_FILE)]
+    )
     if rc != 0:
         print("error: pip install failed", file=sys.stderr)
         return rc
@@ -59,8 +60,17 @@ def main() -> int:
     # so --no-deps skips nothing that is actually used.  Pinned to an exact
     # version on purpose: a future kokoro release could add real dependencies
     # that --no-deps would silently miss.
-    rc = run([sys.executable, "-m", "pip", "install", "--ignore-requires-python",
-              "--no-deps", "kokoro==0.9.4"])
+    rc = run(
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "--ignore-requires-python",
+            "--no-deps",
+            "kokoro==0.9.4",
+        ]
+    )
     if rc != 0:
         print("error: kokoro install failed", file=sys.stderr)
         return rc
@@ -69,8 +79,11 @@ def main() -> int:
     # first English synthesis, so it is not fatal.
     rc = run([sys.executable, "-m", "spacy", "download", "en_core_web_sm"])
     if rc != 0:
-        print("warning: en_core_web_sm download failed; it will be retried on the "
-              "first English synthesis.", file=sys.stderr)
+        print(
+            "warning: en_core_web_sm download failed; it will be retried on the "
+            "first English synthesis.",
+            file=sys.stderr,
+        )
     # Verify the full TTS import chain in this environment.  Catches version
     # conflicts at install time — e.g. a later `poetry install` re-syncing
     # tokenizers/huggingface-hub past what transformers accepts (re-run this
@@ -85,12 +98,16 @@ def main() -> int:
         "          file=sys.stderr)\n"
         "    sys.exit(1)\n"
     )
-    rc = subprocess.call([sys.executable, "-c", check],
-                         env={**os.environ, "PYTHONPATH": str(REQ_FILE.parent)})
+    rc = subprocess.call(
+        [sys.executable, "-c", check], env={**os.environ, "PYTHONPATH": str(REQ_FILE.parent)}
+    )
     if rc != 0:
-        print("error: TTS import verification failed (see above).  If a "
-              "`poetry install` just re-synced tokenizers/huggingface-hub, "
-              "re-run this script.", file=sys.stderr)
+        print(
+            "error: TTS import verification failed (see above).  If a "
+            "`poetry install` just re-synced tokenizers/huggingface-hub, "
+            "re-run this script.",
+            file=sys.stderr,
+        )
         return rc
     print("\nDone. Restart the app to enable the TTS panel.")
     return 0
