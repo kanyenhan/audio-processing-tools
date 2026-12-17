@@ -22,6 +22,7 @@ from __future__ import annotations
 import io
 import threading
 import wave
+from typing import Any
 
 import numpy as np
 
@@ -55,10 +56,26 @@ LANGUAGES: list[tuple[str, str]] = [
 #: Voice names per language code (hexgrad/Kokoro-82M ``voices/*.pt``).
 VOICES: dict[str, list[str]] = {
     "a": [
-        "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica",
-        "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
-        "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael",
-        "am_onyx", "am_puck", "am_santa",
+        "af_alloy",
+        "af_aoede",
+        "af_bella",
+        "af_heart",
+        "af_jessica",
+        "af_kore",
+        "af_nicole",
+        "af_nova",
+        "af_river",
+        "af_sarah",
+        "af_sky",
+        "am_adam",
+        "am_echo",
+        "am_eric",
+        "am_fenrir",
+        "am_liam",
+        "am_michael",
+        "am_onyx",
+        "am_puck",
+        "am_santa",
     ],
     "b": ["bf_alice", "bf_emma", "bf_isabella", "bf_lily", "bm_george", "bm_lewis"],
     "e": ["ef_dora", "em_alex", "em_santa"],
@@ -67,8 +84,14 @@ VOICES: dict[str, list[str]] = {
     "i": ["if_sara", "im_nicola"],
     "p": ["pf_dora", "pm_alex", "pm_santa"],
     "z": [
-        "zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi",
-        "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang",
+        "zf_xiaobei",
+        "zf_xiaoni",
+        "zf_xiaoxiao",
+        "zf_xiaoyi",
+        "zm_yunjian",
+        "zm_yunxi",
+        "zm_yunxia",
+        "zm_yunyang",
     ],
 }
 
@@ -89,15 +112,18 @@ except Exception as exc:  # noqa: BLE001 - any import failure = extra missing
     TTS_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
 
 _lock = threading.RLock()
-_pipelines: dict[str, object] = {}
-_shared_model: object = None
+# Any, not object: the cached KPipeline/KModel instances are only callable
+# when the optional kokoro extra is installed, and mypy must not flag the
+# guarded call sites as "object not callable".
+_pipelines: dict[str, Any] = {}
+_shared_model: Any = None
 
 
 class TTSUnavailableError(RuntimeError):
     """Raised when synthesis is requested without the optional extra."""
 
 
-def _get_model() -> object:
+def _get_model() -> Any:
     """Create the single shared KModel (kokoro reuses one instance across
     all language pipelines).  The first call downloads the weights."""
     global _shared_model
@@ -108,7 +134,7 @@ def _get_model() -> object:
         return _shared_model
 
 
-def get_pipeline(lang_code: str) -> object:
+def get_pipeline(lang_code: str) -> Any:
     """Return the cached KPipeline for a kokoro language code, creating it
     on first use (downloads the voice pack +, for English, en_core_web_sm)."""
     with _lock:

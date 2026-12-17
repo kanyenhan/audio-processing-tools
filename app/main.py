@@ -65,8 +65,10 @@ from .tts import (
     DEFAULT_VOICE,
     TTS_AVAILABLE,
     TTSUnavailableError,
-    describe as tts_describe,
     synthesize_wav,
+)
+from .tts import (
+    describe as tts_describe,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -187,8 +189,7 @@ async def llm_run(payload: dict) -> JSONResponse:
 # ---------------------------------------------------------------------------
 
 _TTS_INSTALL_HINT = (
-    "TTS extra not installed — run: poetry run python scripts/install_tts.py, "
-    "then restart the app."
+    "TTS extra not installed — run: poetry run python scripts/install_tts.py, then restart the app."
 )
 
 
@@ -225,7 +226,7 @@ async def tts_speak(payload: dict) -> Response:
         wav = await asyncio.to_thread(synthesize_wav, text, voice, speed)
     except TTSUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc) or _TTS_INSTALL_HINT) from exc
-    except Exception as exc:  # noqa: BLE001 - surface synthesis errors to the UI
+    except Exception as exc:
         log.warning("TTS synthesis failed: %s", exc)
         raise HTTPException(status_code=500, detail=f"Speech synthesis failed: {exc}") from exc
     log.info("TTS done: voice=%s -> %d bytes", voice, len(wav))

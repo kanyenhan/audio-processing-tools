@@ -68,7 +68,9 @@ VOICE_ZH = "Meijia"  # Chinese (Taiwan)
 EN1 = "Hello everyone, and thanks for joining today's meeting."
 EN2 = "Let's review the quarterly roadmap and the release schedule."
 ZH_LIVE = "大家好，歡迎參加今天的產品評審會議。"
-ZH_FILE = "人工智慧正在改變我們的工作流程。語音辨識讓會議紀錄變得簡單。感謝大家今天的參與，下次會議見。"
+ZH_FILE = (
+    "人工智慧正在改變我們的工作流程。語音辨識讓會議紀錄變得簡單。感謝大家今天的參與，下次會議見。"
+)
 GAP_S = 2.5  # > END_SILENCE_MS (2000 ms) so the segmenter emits each utterance
 
 
@@ -86,6 +88,7 @@ def free_port() -> int:
 # Audio fixtures
 # ---------------------------------------------------------------------------
 
+
 def say_to_pcm16(voice: str, text: str, tmp: Path, tag: str) -> bytes:
     """Render text with macOS `say` and return peak-normalized 16 kHz mono PCM16.
 
@@ -96,8 +99,7 @@ def say_to_pcm16(voice: str, text: str, tmp: Path, tag: str) -> bytes:
     wav = tmp / f"{tag}.wav"
     subprocess.run(["say", "-o", str(aiff), "-v", voice, text], check=True)
     subprocess.run(
-        ["afconvert", "-f", "WAVE", "-d", f"LEI16@{SAMPLE_RATE}", "-c", "1",
-         str(aiff), str(wav)],
+        ["afconvert", "-f", "WAVE", "-d", f"LEI16@{SAMPLE_RATE}", "-c", "1", str(aiff), str(wav)],
         check=True,
     )
     with wave.open(str(wav), "rb") as w:
@@ -109,9 +111,7 @@ def say_to_pcm16(voice: str, text: str, tmp: Path, tag: str) -> bytes:
     peak = max((abs(x) for x in samples), default=1) or 1
     scale = int(0.75 * 32767 / peak)
     if scale > 1:
-        samples = array.array(
-            "h", [max(-32768, min(32767, int(x * scale))) for x in samples]
-        )
+        samples = array.array("h", [max(-32768, min(32767, int(x * scale))) for x in samples])
         pcm = samples.tobytes()
     return pcm
 
@@ -131,6 +131,7 @@ def write_wav(path: Path, pcm: bytes) -> None:
 # ---------------------------------------------------------------------------
 # Stub OpenAI-compatible LLM server (+ fixture audio for the getUserMedia override)
 # ---------------------------------------------------------------------------
+
 
 def build_summary(text: str) -> str:
     """Deterministic 'summary' so the LLM panel screenshot is reproducible."""
@@ -158,8 +159,10 @@ class StubLLMHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0].lstrip("/")
         if path == "v1/models":
-            data = {"object": "list",
-                    "data": [{"id": m, "object": "model"} for m in self.model_ids]}
+            data = {
+                "object": "list",
+                "data": [{"id": m, "object": "model"} for m in self.model_ids],
+            }
             self._send(200, json.dumps(data).encode(), "application/json")
         elif path in self.fixtures:
             self._send(200, self.fixtures[path], "audio/wav", cors=True)
@@ -183,9 +186,13 @@ class StubLLMHandler(http.server.BaseHTTPRequestHandler):
             "id": "chatcmpl-stub",
             "object": "chat.completion",
             "model": body.get("model", "stub"),
-            "choices": [{"index": 0,
-                         "message": {"role": "assistant", "content": reply},
-                         "finish_reason": "stop"}],
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": reply},
+                    "finish_reason": "stop",
+                }
+            ],
             "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
         }
         self._send(200, json.dumps(data).encode(), "application/json")
@@ -205,6 +212,7 @@ def start_stub_server(fixtures: dict) -> http.server.ThreadingHTTPServer:
 # App server (the real FastAPI app, real faster-whisper models)
 # ---------------------------------------------------------------------------
 
+
 def start_app_server(log_file) -> tuple[subprocess.Popen, int]:
     python = ROOT / ".venv" / "bin" / "python"
     exe = str(python) if python.exists() else sys.executable
@@ -216,9 +224,11 @@ def start_app_server(log_file) -> tuple[subprocess.Popen, int]:
     env.pop("WHISPER_LIVE_FAKE_TRANSCRIBER", None)  # never the fake transcriber
     env.pop("WHISPER_LIVE_DEDICATED", None)  # no quit-on-idle interference
     proc = subprocess.Popen(
-        [exe, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
-         "--port", str(port)],
-        cwd=str(ROOT), env=env, stdout=log_file, stderr=subprocess.STDOUT,
+        [exe, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=str(ROOT),
+        env=env,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
     )
     return proc, port
 
@@ -320,8 +330,9 @@ class CDP:
                 return msg.get("result", {})
 
     def eval(self, expression: str, timeout: float = 30.0):
-        result = self.call("Runtime.evaluate", timeout=timeout,
-                           expression=expression, returnByValue=True)
+        result = self.call(
+            "Runtime.evaluate", timeout=timeout, expression=expression, returnByValue=True
+        )
         exc = result.get("exceptionDetails")
         if exc:
             raise RuntimeError(f"page JS error: {exc.get('text') or exc}")
@@ -398,8 +409,11 @@ def finalize(raw: Path, final: Path) -> None:
     """Downscale the 2x render to FINAL_WIDTH px wide (sips ships with macOS)."""
     sips = shutil.which("sips")
     if sips:
-        subprocess.run([sips, "-Z", str(FINAL_WIDTH), str(raw), "--out", str(final)],
-                       check=True, capture_output=True)
+        subprocess.run(
+            [sips, "-Z", str(FINAL_WIDTH), str(raw), "--out", str(final)],
+            check=True,
+            capture_output=True,
+        )
     else:
         shutil.copyfile(raw, final)
 
@@ -407,6 +421,7 @@ def finalize(raw: Path, final: Path) -> None:
 # ---------------------------------------------------------------------------
 # Capture sequence
 # ---------------------------------------------------------------------------
+
 
 def click(cdp: CDP, selector: str) -> None:
     cdp.eval(f"document.querySelector({json.dumps(selector)}).click()")
@@ -447,10 +462,18 @@ def run_capture(cdp: CDP, tmp: Path, stub_port: int, out_dir: Path) -> list[Path
     # --- live mode: real mic pipeline, real turbo transcription -------------
     cdp.eval('document.getElementById("translate-en").checked = true')
     click(cdp, "#start-btn")
-    poll_js(cdp, 'document.querySelectorAll(".segment").length >= 3', 240,
-            "3 live segments (EN, ZH, EN)")
-    poll_js(cdp, '!!document.querySelector(".segment .translation")', 240,
-            "the ZH→EN translation line under the Chinese segment")
+    poll_js(
+        cdp,
+        'document.querySelectorAll(".segment").length >= 3',
+        240,
+        "3 live segments (EN, ZH, EN)",
+    )
+    poll_js(
+        cdp,
+        '!!document.querySelector(".segment .translation")',
+        240,
+        "the ZH→EN translation line under the Chinese segment",
+    )
     shot("live-mode")
     click(cdp, "#stop-btn")
     time.sleep(1.0)
@@ -461,8 +484,12 @@ def run_capture(cdp: CDP, tmp: Path, stub_port: int, out_dir: Path) -> list[Path
     set_value(cdp, "file-path", str(tmp / "file-demo.wav"))
     time.sleep(0.2)
     click(cdp, "#transcribe-btn")
-    poll_js(cdp, '!!document.querySelector(".file-translation")', 240,
-            "the file-mode translation paragraph")
+    poll_js(
+        cdp,
+        '!!document.querySelector(".file-translation")',
+        240,
+        "the file-mode translation paragraph",
+    )
     shot("file-mode")
 
     # --- advanced LLM panel: models fetched + summary rendered -------------
@@ -471,10 +498,14 @@ def run_capture(cdp: CDP, tmp: Path, stub_port: int, out_dir: Path) -> list[Path
     set_value(cdp, "llm-url", f"http://127.0.0.1:{stub_port}/v1")
     time.sleep(0.2)
     click(cdp, "#llm-fetch-models")
-    poll_js(cdp, 'document.getElementById("llm-model").options.length >= 2', 30,
-            "the LLM model dropdown to populate")
+    poll_js(
+        cdp,
+        'document.getElementById("llm-model").options.length >= 2',
+        30,
+        "the LLM model dropdown to populate",
+    )
     cdp.eval(
-        '(() => {'
+        "(() => {"
         '  const s = document.getElementById("llm-model");'
         "  s.value = s.options[0].value;"
         '  s.dispatchEvent(new Event("change", { bubbles: true }));'
@@ -485,7 +516,7 @@ def run_capture(cdp: CDP, tmp: Path, stub_port: int, out_dir: Path) -> list[Path
     click(cdp, "#summarize-btn")
     poll_js(
         cdp,
-        '(() => {'
+        "(() => {"
         '  const el = document.querySelector(".llm-output-text");'
         "  return !!(el && el.textContent.trim().length > 0);"
         "})()",
@@ -514,11 +545,17 @@ def main() -> int:
         description="Capture real screenshots of the app for the README.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("--out", default=str(ROOT / "docs" / "images"),
-                    help="output directory for the PNGs (default: docs/images)")
+    ap.add_argument(
+        "--out",
+        default=str(ROOT / "docs" / "images"),
+        help="output directory for the PNGs (default: docs/images)",
+    )
     ap.add_argument("--chrome", default=None, help="path to the Chrome binary")
-    ap.add_argument("--keep", action="store_true",
-                    help="keep the temp dir (fixtures, logs, Chrome profile) for debugging")
+    ap.add_argument(
+        "--keep",
+        action="store_true",
+        help="keep the temp dir (fixtures, logs, Chrome profile) for debugging",
+    )
     args = ap.parse_args()
 
     out_dir = Path(args.out)
@@ -540,13 +577,13 @@ def main() -> int:
         live_pcm = en1 + silence(GAP_S) + zh_live + silence(GAP_S) + en2 + silence(3.0)
         write_wav(tmp / "live.wav", live_pcm)
         write_wav(tmp / "file-demo.wav", zh_file + silence(1.0))
-        log(f"live fixture: {len(live_pcm) // 2 // SAMPLE_RATE}s · "
-            f"file fixture: {len(zh_file) // 2 // SAMPLE_RATE}s of speech")
+        log(
+            f"live fixture: {len(live_pcm) // 2 // SAMPLE_RATE}s · "
+            f"file fixture: {len(zh_file) // 2 // SAMPLE_RATE}s of speech"
+        )
 
         # 2. Stub LLM server (also serves the fixture wav to the page) -------
-        stub_server = start_stub_server(
-            {"fixtures/live.wav": (tmp / "live.wav").read_bytes()}
-        )
+        stub_server = start_stub_server({"fixtures/live.wav": (tmp / "live.wav").read_bytes()})
         stub_port = stub_server.server_address[1]
         log(f"stub LLM server on http://127.0.0.1:{stub_port}/v1")
 
@@ -559,7 +596,9 @@ def main() -> int:
             # 4. Headless Chrome over CDP -----------------------------------
             cdp_port = free_port()
             chrome_proc = launch_chrome(
-                find_chrome(args.chrome), tmp / "chrome-profile", cdp_port,
+                find_chrome(args.chrome),
+                tmp / "chrome-profile",
+                cdp_port,
                 (tmp / "chrome.log").open("wb"),
             )
             ws_url = wait_for_cdp_target(cdp_port)
@@ -568,16 +607,22 @@ def main() -> int:
                 cdp.call("Page.enable")
                 cdp.call(
                     "Emulation.setDeviceMetricsOverride",
-                    width=VIEWPORT_W, height=VIEWPORT_H,
-                    deviceScaleFactor=DEVICE_SCALE, mobile=False,
-                    screenWidth=VIEWPORT_W, screenHeight=VIEWPORT_H,
-                    positionX=0, positionY=0,
+                    width=VIEWPORT_W,
+                    height=VIEWPORT_H,
+                    deviceScaleFactor=DEVICE_SCALE,
+                    mobile=False,
+                    screenWidth=VIEWPORT_W,
+                    screenHeight=VIEWPORT_H,
+                    positionX=0,
+                    positionY=0,
                 )
                 cdp.call(
                     "Page.addScriptToEvaluateOnNewDocument",
-                    source=(GUM_OVERRIDE_JS
-                            .replace("__STUB_ORIGIN__", f"http://127.0.0.1:{stub_port}")
-                            .replace("__SAMPLE_RATE__", str(SAMPLE_RATE))),
+                    source=(
+                        GUM_OVERRIDE_JS.replace(
+                            "__STUB_ORIGIN__", f"http://127.0.0.1:{stub_port}"
+                        ).replace("__SAMPLE_RATE__", str(SAMPLE_RATE))
+                    ),
                 )
                 cdp.call("Page.navigate", url=f"http://127.0.0.1:{app_port}/")
                 poll_js(cdp, READY_JS, 60, "the app page to boot")
@@ -587,8 +632,10 @@ def main() -> int:
         log(f"wrote {len(captured)} screenshot(s) to {out_dir}:")
         for path in captured:
             width, height = png_size(path)
-            log(f"  {path.relative_to(ROOT)}  {width}x{height}  "
-                f"{path.stat().st_size / 1024:.0f} KiB")
+            log(
+                f"  {path.relative_to(ROOT)}  {width}x{height}  "
+                f"{path.stat().st_size / 1024:.0f} KiB"
+            )
         return 0
     except Exception as exc:  # noqa: BLE001 - diagnostics: dump the app log tail
         log(f"FAILED: {exc}")
@@ -610,9 +657,7 @@ def main() -> int:
         if app_proc is not None:
             # Let the app flush the /api/quit response, then fall back to SIGTERM.
             try:
-                req = urllib.request.Request(
-                    f"http://127.0.0.1:{app_port}/api/quit", method="POST"
-                )
+                req = urllib.request.Request(f"http://127.0.0.1:{app_port}/api/quit", method="POST")
                 urllib.request.urlopen(req, timeout=3)
             except Exception:  # noqa: BLE001 - best effort; SIGTERM fallback below
                 pass
