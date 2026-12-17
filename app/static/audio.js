@@ -2,7 +2,7 @@
 // websocket, with linear resampling from the AudioContext's native rate
 // (browsers may ignore the requested sample rate).
 
-import { state, TARGET_SAMPLE_RATE } from "./state.js";
+import { state, TARGET_SAMPLE_RATE, isWsOpen } from "./state.js";
 
 // Audio graph nodes for the current capture session (all null when idle).
 let audioCtx = null;
@@ -56,7 +56,7 @@ export async function startAudio() {
   scriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
   scriptNode.onaudioprocess = (e) => {
     if (!state.running) return;
-    if (state.localWs === null || state.localWs.readyState !== WebSocket.OPEN) return;
+    if (!isWsOpen()) return;
     const samples = resampleLinear(
       e.inputBuffer.getChannelData(0),
       audioCtx.sampleRate,

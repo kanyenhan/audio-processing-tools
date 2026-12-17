@@ -10,21 +10,18 @@
 
 import { settingsBtn, settingsModal, settingsCloseBtn, themeRadios, langRadios } from "./state.js";
 import { applyLanguage, LANGUAGES } from "./i18n.js";
+import { loadOneOf, save } from "./storage.js";
+import { refreshStatusLines } from "./status-line.js";
 import { refreshDynamicStrings, refreshMascotTheme } from "./ui.js";
 import { refreshTranscribeBtn } from "./file-mode.js";
-import { refreshLlmStatus, refreshLlmLanguageOptions } from "./llm.js";
-import { refreshTtsStatus } from "./tts.js";
+import { refreshLlmLanguageOptions } from "./llm.js";
 
 const THEME_KEY = "whisper-live.theme";
 const LANG_KEY = "whisper-live.lang";
 const VALID = ["dark", "light", "system"];
 
 function savedTheme() {
-  try {
-    const v = localStorage.getItem(THEME_KEY);
-    if (v && VALID.includes(v)) return v;
-  } catch { /* ignore */ }
-  return "system"; // default: follow the OS appearance
+  return loadOneOf(THEME_KEY, VALID, "system"); // default: follow the OS appearance
 }
 
 function applyTheme(theme) {
@@ -39,9 +36,7 @@ function setTheme(theme, { persist = true } = {}) {
   applyTheme(theme);
   refreshMascotTheme(); // swap the mascot art to the matching variant
   syncRadios(theme);
-  if (persist) {
-    try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }
-  }
+  if (persist) save(THEME_KEY, theme);
 }
 
 function setLang(lang, { persist = true } = {}) {
@@ -52,12 +47,9 @@ function setLang(lang, { persist = true } = {}) {
   // LLM status, TTS status, transcript placeholder) and the transcribe button label.
   refreshDynamicStrings();
   refreshTranscribeBtn();
-  refreshLlmStatus();
   refreshLlmLanguageOptions();
-  refreshTtsStatus();
-  if (persist) {
-    try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
-  }
+  refreshStatusLines();
+  if (persist) save(LANG_KEY, lang);
 }
 
 // --- modal open / close ---------------------------------------------------

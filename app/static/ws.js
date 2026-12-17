@@ -2,7 +2,7 @@
 // auto-reconnect, plus dispatch of the server messages to the right
 // feature module.
 
-import { state, transcriptEl } from "./state.js";
+import { state, transcriptEl, isWsOpen } from "./state.js";
 import {
   appendTranscript,
   appendFileTranslation,
@@ -139,16 +139,15 @@ export function sendCmd(obj) {
 }
 
 export function sendCmdIfOpen(obj) {
-  const ws = state.localWs;
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+  if (isWsOpen()) state.localWs.send(JSON.stringify(obj));
 }
 
 export function ensureWsOpen() {
   return new Promise((resolve) => {
-    if (state.localWs && state.localWs.readyState === WebSocket.OPEN) return resolve();
+    if (isWsOpen()) return resolve();
     connectLocalWs();
     const check = () => {
-      if (state.localWs && state.localWs.readyState === WebSocket.OPEN) resolve();
+      if (isWsOpen()) resolve();
       else setTimeout(check, 100);
     };
     check();

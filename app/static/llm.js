@@ -20,8 +20,10 @@ import {
   langSelect,
 } from "./state.js";
 import { log } from "./ui.js";
-import { refreshCustomSelect } from "./custom-select.js";
-import { t, isKnownKey } from "./i18n.js";
+import { fillSelect, refreshCustomSelect } from "./custom-select.js";
+import { load, save } from "./storage.js";
+import { createStatusLine } from "./status-line.js";
+import { t } from "./i18n.js";
 
 const LLM_URL_KEY = "whisper-live.llm-url";
 const LLM_MODEL_KEY = "whisper-live.llm-model";
@@ -30,34 +32,27 @@ let llmBusy = false;
 
 // The advanced panel's language dropdown must offer exactly the same
 // options as the main page's #language select — copy them once at startup
-// (the main list is the single source of truth).  Re-exported so a language
-// switch can re-copy the (translated) option labels.
+// (the main list is the single source of truth).  Re-run on a language
+// switch so the (translated) option labels update too.
 export function refreshLlmLanguageOptions() {
-  const prev = llmLangSel.value;
-  llmLangSel.innerHTML = "";
-  for (const opt of langSelect.options) {
-    const copy = document.createElement("option");
-    copy.value = opt.value;
-    // "Auto detect" is translated; the rest are proper nouns (native names).
-    copy.textContent = opt.value === "auto" ? t("opt_auto") : opt.textContent;
-    llmLangSel.appendChild(copy);
-  }
-  if (prev && [...llmLangSel.options].some((o) => o.value === prev)) {
-    llmLangSel.value = prev;
-  }
-  refreshCustomSelect(llmLangSel);
+  fillSelect(
+    llmLangSel,
+    [...langSelect.options].map((opt) => ({
+      value: opt.value,
+      // "Auto detect" is translated; the rest are proper nouns (native names).
+      text: opt.value === "auto" ? t("opt_auto") : opt.textContent,
+    })),
+  );
 }
 refreshLlmLanguageOptions();
 
-try {
-  const savedUrl = localStorage.getItem(LLM_URL_KEY);
-  if (savedUrl) llmUrlEl.value = savedUrl;
-  const savedLang = localStorage.getItem(LLM_LANG_KEY);
-  if (savedLang && llmLangSel.querySelector(`option[value="${savedLang}"]`)) {
-    llmLangSel.value = savedLang;
-    refreshCustomSelect(llmLangSel);
-  }
-} catch { /* ignore (private mode etc.) */ }
+const savedUrl = load(LLM_URL_KEY);
+if (savedUrl) llmUrlEl.value = savedUrl;
+const savedLang = load(LLM_LANG_KEY);
+if (savedLang && llmLangSel.querySelector(`option[value="${savedLang}"]`)) {
+  llmLangSel.value = savedLang;
+  refreshCustomSelect(llmLangSel);
+}
 
 function setAdvancedOpen(open) {
   advancedPanel.classList.toggle("open", open);
@@ -67,18 +62,11 @@ function setAdvancedOpen(open) {
   advancedPanel.parentElement.classList.toggle("adv-open", open);
 }
 
-export function setLlmStatus(textOrKey, cls, args) {
-  const key = isKnownKey(textOrKey) ? textOrKey : null;
-  state.lastLlmStatus = { key, literal: key ? null : textOrKey, cls: cls || "", args: args || {} };
-  llmStatusEl.textContent = key ? t(key, args) : (textOrKey || "");
-  llmStatusEl.className = ("file-status " + (cls || "")).trim();
-}
+// Text-only status slot (shared factory — see status-line.js).
+const llmStatusLine = createStatusLine(llmStatusEl);
 
-export function refreshLlmStatus() {
-  const s = state.lastLlmStatus;
-  if (!s) return;
-  llmStatusEl.textContent = s.key ? t(s.key, s.args) : (s.literal || "");
-  llmStatusEl.className = ("file-status " + (s.cls || "")).trim();
+export function setLlmStatus(textOrKey, cls, args) {
+  llmStatusLine.set(textOrKey, cls, args);
 }
 
 advancedBtn.addEventListener("click", () => {
@@ -135,7 +123,7 @@ async function fetchLlmModels() {
     setLlmStatus("llm_status_enter_url", "warn");
     return;
   }
-  try { localStorage.setItem(LLM_URL_KEY, url); } catch { /* ignore */ }
+  save(LLM_URL_KEY, url);
   llmFetchModelsBtn.disabled = true;
   setLlmStatus("llm_status_fetching");
   try {
@@ -148,20 +136,12 @@ async function fetchLlmModels() {
       log(t("log_llm_fetch_failed", { error: "llm_status_no_models" }), "err");
       return; // finally still runs (button re-enabled)
     }
-    llmModelSel.innerHTML = "";
-    for (const id of models) {
-      const opt = document.createElement("option");
-      opt.value = id;
-      opt.textContent = id;
-      llmModelSel.appendChild(opt);
+    fillSelect(llmModelSel, models.map((id) => ({ value: id, text: id })));
+    const savedModel = load(LLM_MODEL_KEY);
+    if (savedModel && models.includes(savedModel)) {
+      llmModelSel.value = savedModel;
+      refreshCustomSelect(llmModelSel);
     }
-    try {
-      const saved = localStorage.getItem(LLM_MODEL_KEY);
-      if (saved && models.includes(saved)) {
-        llmModelSel.value = saved;
-        refreshCustomSelect(llmModelSel);
-      }
-    } catch { /* ignore */ }
     setLlmStatus("llm_status_models", "", { count: models.length });
     log(t("log_llm_fetched", { count: models.length, url }));
   } catch (err) {
@@ -296,12 +276,6 @@ customPromptEl.addEventListener("input", clearPresetActive);
 
 llmFetchModelsBtn.addEventListener("click", fetchLlmModels);
 llmModelSel.addEventListener("change", () => {
-  try {
-    if (llmModelSel.value) localStorage.setItem(LLM_MODEL_KEY, llmModelSel.value);
-  } catch { /* ignore */ }
+  if (llmModelSel.value) save(LLM_MODEL_KEY, llmModelSel.value);
 });
-llmLangSel.addEventListener("change", () => {
-  try {
-    localStorage.setItem(LLM_LANG_KEY, llmLangSel.value);
-  } catch { /* ignore */ }
-});
+llmLangSel.addEventListener("change", () => save(LLM_LANG_KEY, llmLangSel.value));

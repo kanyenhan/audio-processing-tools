@@ -4,18 +4,11 @@
 // persist — it just applies what is already stored (default "en").
 
 import { applyLanguage, LANGUAGES } from "./i18n.js";
+import { loadOneOf } from "./storage.js";
 import { langRadios } from "./state.js";
 
 const LANG_KEY = "whisper-live.lang";
 
-function savedLang() {
-  try {
-    const v = localStorage.getItem(LANG_KEY);
-    if (v && LANGUAGES.includes(v)) return v;
-  } catch { /* ignore */ }
-  return "en"; // default: English
-}
-
-const lang = savedLang();
+const lang = loadOneOf(LANG_KEY, LANGUAGES, "en"); // default: English
 applyLanguage(lang);
 for (const r of langRadios) r.checked = r.value === lang;

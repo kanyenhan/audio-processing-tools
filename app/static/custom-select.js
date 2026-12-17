@@ -144,6 +144,24 @@ export function refreshCustomSelect(select) {
   if (wrapper && wrapper._refresh) wrapper._refresh();
 }
 
+// Replace a <select>'s options with the given entries ({value, text}),
+// keeping the previous selection when it is still available (otherwise the
+// first option becomes the default, as with a fresh native select).
+export function fillSelect(select, entries) {
+  const prev = select.value;
+  select.innerHTML = "";
+  for (const { value, text } of entries) {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = text;
+    select.appendChild(opt);
+  }
+  if (prev && [...select.options].some((o) => o.value === prev)) {
+    select.value = prev;
+  }
+  refreshCustomSelect(select);
+}
+
 export function initCustomSelects(root = document) {
   for (const select of root.querySelectorAll("select")) initSelect(select);
 }

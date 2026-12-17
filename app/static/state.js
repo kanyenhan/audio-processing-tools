@@ -96,11 +96,16 @@ export const state = {
   // LLM result block, created on demand and pinned directly below the
   // newest transcript content (ui.js keeps it pinned, llm.js fills it).
   llmOutputEl: null,
-  // Last rendered dynamic strings (key + args) so they can be re-rendered in
-  // the new language when the interface language changes. `literal` holds
-  // server-sent text that is not an i18n key.
+  // Last rendered dynamic string (key + args) for the header status bar so it
+  // can be re-rendered in the new language when the interface language
+  // changes. `literal` holds server-sent text that is not an i18n key.  The
+  // file/LLM/TTS status slots keep their own last message inside
+  // status-line.js instead.
   lastStatus: null,     // { level, key|null, literal|null, args }
-  lastFileStatus: null, // { key|null, literal|null, cls, args }
-  lastLlmStatus: null,  // { key|null, literal|null, cls, args }
-  lastTtsStatus: null,  // { key|null, literal|null, cls, args }
 };
+
+// True when the local websocket is open — the single place that knows the
+// difference between "no socket yet" and "socket not ready".
+export function isWsOpen() {
+  return !!state.localWs && state.localWs.readyState === WebSocket.OPEN;
+}

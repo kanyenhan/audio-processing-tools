@@ -17,6 +17,8 @@ import {
   state,
 } from "./state.js";
 import { t, isKnownKey } from "./i18n.js";
+import { load, save } from "./storage.js";
+import { createStatusLine } from "./status-line.js";
 
 // ---------- logging / status ----------
 
@@ -180,11 +182,11 @@ export function appendFileSummary(msg) {
   refreshExportBtn();
 }
 
+// Text-only status slot (shared factory — see status-line.js).
+const fileStatusLine = createStatusLine(fileStatusEl);
+
 export function setFileStatus(textOrKey, cls, args) {
-  const key = isKnownKey(textOrKey) ? textOrKey : null;
-  state.lastFileStatus = { key, literal: key ? null : textOrKey, cls: cls || "", args: args || {} };
-  fileStatusEl.textContent = key ? t(key, args) : (textOrKey || "");
-  fileStatusEl.className = `file-status ${cls || ""}`.trim();
+  fileStatusLine.set(textOrKey, cls, args);
 }
 
 export function resetTranscript() {
@@ -241,10 +243,7 @@ applyTranscriptFont();
 // innerText skips display:none nodes, so a saved .txt then contains just the
 // text.  The choice persists in localStorage like the other view settings.
 const META_KEY = "whisper-live.meta-hidden";
-let metaHidden = false;
-try {
-  metaHidden = localStorage.getItem(META_KEY) === "1";
-} catch { /* ignore */ }
+let metaHidden = load(META_KEY) === "1";
 
 function applyMetaToggle() {
   document.body.classList.toggle("transcript-meta-hidden", metaHidden);
@@ -253,9 +252,7 @@ function applyMetaToggle() {
 
 metaToggleChk.addEventListener("change", () => {
   metaHidden = !metaToggleChk.checked;
-  try {
-    localStorage.setItem(META_KEY, metaHidden ? "1" : "0");
-  } catch { /* ignore */ }
+  save(META_KEY, metaHidden ? "1" : "0");
   applyMetaToggle();
 });
 
@@ -290,11 +287,7 @@ export function refreshDynamicStrings() {
     statusDot.className = `dot ${s.level}`;
     statusText.textContent = s.key ? t(s.key, s.args) : (s.literal || "");
   }
-  const f = state.lastFileStatus;
-  if (f) {
-    fileStatusEl.textContent = f.key ? t(f.key, f.args) : (f.literal || "");
-    fileStatusEl.className = `file-status ${f.cls || ""}`.trim();
-  }
+  fileStatusLine.refresh();
   if (fileSummaryEl) fileSummaryEl.textContent = fileSummaryText(fileSummaryStats);
   if (transcriptIsEmpty()) {
     transcriptEl.innerHTML = "";

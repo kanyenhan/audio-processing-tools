@@ -8,6 +8,7 @@ import {
   modelSelect,
   langSelect,
   translateChk,
+  isWsOpen,
 } from "./state.js";
 import { log, setStatus, setMascotActive, playMascotDone } from "./ui.js";
 import { ensureWsOpen, sendCmd, sendCmdIfOpen } from "./ws.js";
@@ -57,7 +58,7 @@ export function stopAll(reason) {
   else playMascotDone();              // clean stop: one-shot done GIF, then idle
   if (wasRunning) {
     sendCmdIfOpen({ type: "stop" });
-  } else if (reason && state.localWs && state.localWs.readyState === WebSocket.OPEN) {
+  } else if (reason && isWsOpen()) {
     // Whisper died mid-session: tell the backend to reset.
     sendCmd({ type: "stop" });
   }
@@ -81,7 +82,7 @@ stopBtn.addEventListener("click", () => {
 });
 translateChk.addEventListener("change", () => {
   // Toggle mid-session: applies to segments from now on.
-  if (state.localWs && state.localWs.readyState === WebSocket.OPEN) {
+  if (isWsOpen()) {
     sendCmd({ type: "set_translate", translate: translateChk.checked });
     log(t(translateChk.checked ? "log_translation_enabled" : "log_translation_disabled"));
   }

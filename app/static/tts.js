@@ -1,14 +1,13 @@
 // Text-to-speech section (Kokoro-82M) inside the Advanced panel.
 //
 // Mirrors llm.js: status strings are i18n keys (re-rendered on language
-// switch via settings.js -> refreshTtsStatus), choices persist in
+// switch via settings.js -> refreshStatusLines), choices persist in
 // localStorage, and the language dropdown scopes the voice dropdown.  The
 // catalog comes from GET /api/tts/status (the server is the source of truth);
 // when the optional extra is missing the Speak button is disabled and the
 // status line explains how to install it.
 
 import {
-  state,
   ttsTextEl,
   ttsLangSel,
   ttsVoiceSel,
@@ -20,8 +19,10 @@ import {
   ttsStatusEl,
 } from "./state.js";
 import { log } from "./ui.js";
-import { refreshCustomSelect } from "./custom-select.js";
-import { t, isKnownKey } from "./i18n.js";
+import { fillSelect, refreshCustomSelect } from "./custom-select.js";
+import { load, save } from "./storage.js";
+import { createStatusLine } from "./status-line.js";
+import { t } from "./i18n.js";
 import { collectTranscriptText } from "./llm.js";
 
 const TTS_LANG_KEY = "whisper-live.tts-language";
@@ -37,57 +38,26 @@ const langLabels = {};   // kokoro language code -> UI label
 const voicesByLang = {}; // kokoro language code -> [voice names]
 const langOrder = [];    // codes, in server order
 
-function saved(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-function persist(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* ignore */ }
-}
+// Text-only status slot (shared factory — see status-line.js).
+const ttsStatusLine = createStatusLine(ttsStatusEl);
 
-// --- status line (same key+args pattern as llm.js) --------------------------
 function setTtsStatus(textOrKey, cls, args) {
-  const key = isKnownKey(textOrKey) ? textOrKey : null;
-  state.lastTtsStatus = { key, literal: key ? null : textOrKey, cls: cls || "", args: args || {} };
-  ttsStatusEl.textContent = key ? t(key, args) : (textOrKey || "");
-  ttsStatusEl.className = ("file-status " + (cls || "")).trim();
-}
-
-// Called by settings.js on an interface-language switch.
-export function refreshTtsStatus() {
-  const s = state.lastTtsStatus;
-  if (!s) return;
-  ttsStatusEl.textContent = s.key ? t(s.key, s.args) : (s.literal || "");
-  ttsStatusEl.className = ("file-status " + (s.cls || "")).trim();
+  ttsStatusLine.set(textOrKey, cls, args);
 }
 
 // --- dropdowns ----------------------------------------------------------------
 function fillVoiceOptions() {
-  const prev = ttsVoiceSel.value;
-  ttsVoiceSel.innerHTML = "";
   const names = voicesByLang[ttsLangSel.value] || [];
-  for (const name of names) {
-    const opt = document.createElement("option");
-    opt.value = name;
-    opt.textContent = name;
-    ttsVoiceSel.appendChild(opt);
-  }
-  // Keep the previous choice if it exists in the new language's list,
-  // otherwise fall back to the first option.
-  if (prev && names.includes(prev)) ttsVoiceSel.value = prev;
-  refreshCustomSelect(ttsVoiceSel);
+  // fillSelect keeps the previous choice when it exists in the new
+  // language's list, otherwise the first option becomes the default.
+  fillSelect(ttsVoiceSel, names.map((name) => ({ value: name, text: name })));
 }
 
 function fillLanguageOptions() {
-  const prev = ttsLangSel.value;
-  ttsLangSel.innerHTML = "";
-  for (const code of langOrder) {
-    const opt = document.createElement("option");
-    opt.value = code;
-    opt.textContent = langLabels[code] || code;
-    ttsLangSel.appendChild(opt);
-  }
-  if (prev && langOrder.includes(prev)) ttsLangSel.value = prev;
-  refreshCustomSelect(ttsLangSel);
+  fillSelect(
+    ttsLangSel,
+    langOrder.map((code) => ({ value: code, text: langLabels[code] || code })),
+  );
 }
 
 // --- synthesis --------------------------------------------------------------------
@@ -153,21 +123,21 @@ ttsFromTranscriptBtn.addEventListener("click", () => {
 });
 
 ttsLangSel.addEventListener("change", () => {
-  persist(TTS_LANG_KEY, ttsLangSel.value);
+  save(TTS_LANG_KEY, ttsLangSel.value);
   fillVoiceOptions();
   // If the saved voice belongs to the new language, keep it selected.
-  const savedVoice = saved(TTS_VOICE_KEY);
+  const savedVoice = load(TTS_VOICE_KEY);
   if (savedVoice && [...ttsVoiceSel.options].some((o) => o.value === savedVoice)) {
     ttsVoiceSel.value = savedVoice;
     refreshCustomSelect(ttsVoiceSel);
   }
 });
 
-ttsVoiceSel.addEventListener("change", () => persist(TTS_VOICE_KEY, ttsVoiceSel.value));
+ttsVoiceSel.addEventListener("change", () => save(TTS_VOICE_KEY, ttsVoiceSel.value));
 
 ttsSpeedEl.addEventListener("input", () => {
   ttsSpeedValEl.textContent = parseFloat(ttsSpeedEl.value).toFixed(1) + "×";
-  persist(TTS_SPEED_KEY, ttsSpeedEl.value);
+  save(TTS_SPEED_KEY, ttsSpeedEl.value);
 });
 // --- startup: ask the server for the catalog, restore saved choices -------------
 async function initTts() {
@@ -189,7 +159,7 @@ async function initTts() {
 
   // Language: saved choice wins, else the language of the server default
   // voice (kokoro voice names start with the language code, e.g. af_heart -> "a").
-  const savedLang = saved(TTS_LANG_KEY);
+  const savedLang = load(TTS_LANG_KEY);
   if (savedLang && langOrder.includes(savedLang)) {
     ttsLangSel.value = savedLang;
   } else if (data.default_voice && langOrder.includes(String(data.default_voice)[0])) {
@@ -197,13 +167,13 @@ async function initTts() {
   }
   fillVoiceOptions();
 
-  const savedVoice = saved(TTS_VOICE_KEY);
+  const savedVoice = load(TTS_VOICE_KEY);
   if (savedVoice && [...ttsVoiceSel.options].some((o) => o.value === savedVoice)) {
     ttsVoiceSel.value = savedVoice;
     refreshCustomSelect(ttsVoiceSel);
   }
 
-  const savedSpeed = parseFloat(saved(TTS_SPEED_KEY));
+  const savedSpeed = parseFloat(load(TTS_SPEED_KEY));
   if (Number.isFinite(savedSpeed)) {
     const clamped = Math.min(Math.max(savedSpeed, 0.5), 2.0);
     ttsSpeedEl.value = String(clamped);

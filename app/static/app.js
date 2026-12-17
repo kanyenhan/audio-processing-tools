@@ -6,6 +6,8 @@
 // at import time):
 //
 //   state.js     shared DOM element refs + mutable app state
+//   storage.js   guarded localStorage helpers (load/save/loadOneOf)
+//   status-line.js shared i18n status slots (file / LLM / TTS)
 //   ui.js        transcript / log / status rendering, transcript header
 //   ws.js        local websocket + server-message dispatch
 //   audio.js     microphone capture (16 kHz mono PCM16)
