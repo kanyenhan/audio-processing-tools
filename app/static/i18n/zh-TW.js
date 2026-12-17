@@ -157,6 +157,27 @@ export default {
   llm_label_custom: "自訂提示詞",
   llm_empty_response: "（空回應）",
 
+  // TTS 區塊（Kokoro-82M 語音合成）
+  tts_summary: "文字轉語音（Kokoro-82M）",
+  tts_summary_title: "使用 Kokoro-82M 語音將文字朗讀出來",
+  tts_hint: "第一次合成會從 Hugging Face 下載模型（約 330 MB）與語音包。日文語音未包含在內（無 Python 3.14 支援）。",
+  tts_text_label: "文字",
+  tts_text_placeholder: "輸入或貼上要朗讀的文字…",
+  tts_lang_label: "語言",
+  tts_voice_label: "語音",
+  tts_speed_label: "速度",
+  btn_speak: "朗讀",
+  btn_use_transcript: "使用逐字稿",
+  tts_status_unavailable: "TTS 尚未安裝 — 請執行：poetry run python scripts/install_tts.py，然後重新啟動程式。",
+  tts_import_error: "TTS 附加元件載入失敗：{error}",
+  tts_status_empty: "沒有要朗讀的文字。",
+  tts_status_synthesizing: "正在使用 {voice} 合成…（第一次會下載模型）",
+  tts_status_done: "完成於 {secs} 秒。",
+  tts_status_failed: "合成失敗：{error}",
+  log_tts_action: "TTS：{chars} 個字元，語音 {voice}",
+  log_tts_done: "TTS 完成（{secs} 秒）",
+  log_tts_failed: "TTS 失敗：{error}",
+
   // segment meta line (re-rendered on language change)
   meta_audio: "音訊",
 };

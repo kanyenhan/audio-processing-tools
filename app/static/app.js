@@ -12,6 +12,7 @@
 //   live-mode.js live mic session: start/stop
 //   file-mode.js file transcription (typed path or Browse upload)
 //   llm.js       advanced panel: LLM post-processing
+//   tts.js       advanced panel: text-to-speech (Kokoro-82M, optional extra)
 //   chrome.js    Quit button, log console, splitter
 
 import "./i18n-init.js"; // apply saved interface language on load (side-effect import, first)
@@ -19,6 +20,7 @@ import "./custom-select.js"; // custom dropdown component (side-effect import)
 import "./live-mode.js";
 import "./file-mode.js";
 import "./llm.js";
+import "./tts.js"; // text-to-speech panel (side-effect import; optional extra)
 import "./chrome.js";
 import "./settings.js"; // gear button + theme modal (side-effect import)
 

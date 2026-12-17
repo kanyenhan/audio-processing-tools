@@ -105,6 +105,13 @@ below the transcript.
     you control the output language too); one-click preset buttons
     (Pirate, Caveman, Rapper) fill the box with ready-made persona prompts
     to edit or replace before submitting
+  - A collapsible **Text to speech (Kokoro-82M)** section reads any text
+    aloud in the browser: pick a language and voice, adjust the speed, or
+    use **Use transcript** to speak the current transcript. It is an
+    optional extra — install it once with
+    `poetry run python scripts/install_tts.py` (see "Optional:
+    Text-to-speech" below); until then the Speak button is disabled and
+    the status line explains how to install it
 - **Live transcript** text area fed by the transcriber, with header
   controls: font size −/+ (12–28 px), a **Timestamps** toggle that shows or
   hides each segment's `[HH:MM:SS] lang · Xs audio · VAD −Ys` meta line
@@ -206,6 +213,33 @@ into `.cache/whisper-ctranslate2/` (gitignored); the UI shows a
 “Loading model” status until it is ready. Subsequent starts load it from
 cache.
 
+### Optional: Text-to-speech (Kokoro-82M)
+
+The Advanced panel also has a **Text to speech** section that renders text
+to 24 kHz audio with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)
+(via `kokoro` + `misaki`). It is an **optional extra**: its dependencies
+(`kokoro`, `misaki`, `torch`, …) live in `requirements-tts.txt` instead of
+`pyproject.toml`, because upstream declares `requires-python <3.13` while
+this app targets Python 3.14 — the install command ignores that marker:
+
+```bash
+poetry run python scripts/install_tts.py
+```
+
+The script installs the extra into the current environment (and best-effort
+downloads the English spaCy model `misaki[en]` uses for number/currency
+expansion); **restart the app** afterwards. The first synthesis downloads
+the model weights (~330 MB) and voice packs from Hugging Face and caches
+them; later requests are fast.
+
+Notes:
+
+- 8 languages are offered (American/British English, Spanish, French,
+  Hindi, Italian, Portuguese, Chinese Mandarin). Japanese voices are excluded
+  because `misaki[ja]` needs `pyopenjtalk`, which has no cp314/arm64 wheel.
+- The app works fully without the extra — the TTS section just reports
+  “not installed” and everything else is unaffected.
+
 ### How it works
 
 ```
@@ -271,6 +305,8 @@ used from curl or scripts too):
 | `POST /api/upload` | Multipart audio upload for file mode; returns `{"path": ..., "filename": ...}` (the browser then sends `{"type":"file","path":...}` over `/ws`) |
 | `GET /api/llm/models?url=<base>` | Proxies the LLM server's OpenAI-compatible `/models` endpoint; returns `{"models": [...]}` |
 | `POST /api/llm/run` | Body `{"url", "model", "action", "text", "language", "prompt"}` → `{"action", "model", "text"}`; `action` is `summarize`, `translate` or `custom` (custom requires `prompt`) |
+| `GET /api/tts/status` | Optional TTS extra: availability + voice catalog (`{"available": bool, "error", "sample_rate", "default_voice", "languages": [{"code", "label", "voices"}]}`) |
+| `POST /api/tts/speak` | Body `{"text", "voice", "speed"}` → `audio/wav` (24 kHz mono); 503 when the extra is not installed |
 | `POST /api/quit` | Graceful shutdown (same as `Ctrl-C`; returns `{"status": "quitting"}`) |
 | `WS /ws` | The browser websocket — protocol documented under "How it works" |
 

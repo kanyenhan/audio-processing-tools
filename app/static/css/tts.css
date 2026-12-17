@@ -1,0 +1,10 @@
+/* TTS section (Kokoro-82M speech synthesis) inside the Advanced panel.
+   The collapsible section itself reuses the .advanced-custom styles from
+   advanced.css; this file only adds the TTS-specific bits.  Imported by
+   style.css BEFORE responsive.css so the mobile overrides win. */
+
+/* The synthesized audio player spans the panel width. */
+#tts-audio { width: 100%; }
+
+/* Speed slider: full width, themed like the rest of the app. */
+#tts-speed { width: 100%; accent-color: var(--accent); }

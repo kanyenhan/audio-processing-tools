@@ -211,6 +211,41 @@
               <button id="custom-prompt-submit" class="primary" data-i18n="btn_submit">Submit</button>
             </div>
           </details>
+
+          <!-- Text-to-speech (Kokoro-82M): optional extra — app/tts.py
+               reports availability via GET /api/tts/status; when the extra
+               is missing the Speak button is disabled and the status line
+               explains how to install it. -->
+          <details class="advanced-custom" id="tts-section">
+            <summary data-i18n-title="tts_summary_title" title="Read text aloud with a Kokoro-82M voice" data-i18n="tts_summary">Text to speech (Kokoro-82M)</summary>
+            <div class="advanced-custom-body">
+              <p class="advanced-hint" data-i18n="tts_hint">The first synthesis downloads the model (~330 MB) and the voice pack from Hugging Face. Japanese voices are not included (no Python 3.14 support).</p>
+              <label class="field">
+                <span data-i18n="tts_text_label">Text</span>
+                <textarea id="tts-text" rows="3" data-i18n-placeholder="tts_text_placeholder" placeholder="Type or paste the text to speak…"></textarea>
+              </label>
+              <div class="advanced-model-row">
+                <label class="field grow">
+                  <span data-i18n="tts_lang_label">Language</span>
+                  <select id="tts-language"></select>
+                </label>
+                <label class="field grow">
+                  <span data-i18n="tts_voice_label">Voice</span>
+                  <select id="tts-voice"></select>
+                </label>
+              </div>
+              <label class="field">
+                <span><span data-i18n="tts_speed_label">Speed</span> <span id="tts-speed-val">1.0×</span></span>
+                <input type="range" id="tts-speed" min="0.5" max="2" step="0.1" value="1" />
+              </label>
+              <div class="advanced-actions">
+                <button id="tts-speak-btn" class="primary" data-i18n="btn_speak">Speak</button>
+                <button id="tts-from-transcript-btn" data-i18n="btn_use_transcript">Use transcript</button>
+              </div>
+              <audio id="tts-audio" controls hidden></audio>
+              <div id="tts-status" class="file-status"></div>
+            </div>
+          </details>
           <div id="llm-status" class="file-status"></div>
         </div>
       </aside>

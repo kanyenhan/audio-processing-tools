@@ -16,6 +16,7 @@ Module layout:
   app.session       per-browser session: live loop + file-mode pipeline
   app.file_audio    audio-file decoding + upload bookkeeping
   app.llm           LLM post-processing proxy helpers (advanced panel)
+  app.tts           optional Kokoro-82M text-to-speech (advanced panel)
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from fastapi import (
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
+from starlette.responses import Response
 from whisper_ctranslate2.commandline import MODEL_NAMES
 
 from .file_audio import UPLOAD_DIR, sweep_uploads
@@ -57,6 +59,14 @@ from .transcriber import (
     get_fallback_translator,
     transcriber_cache,
     translation_available,
+)
+from .tts import (
+    ALL_VOICES,
+    DEFAULT_VOICE,
+    TTS_AVAILABLE,
+    TTSUnavailableError,
+    describe as tts_describe,
+    synthesize_wav,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -168,6 +178,62 @@ async def llm_run(payload: dict) -> JSONResponse:
         len(result_text),
     )
     return JSONResponse({"action": action, "model": model, "text": result_text})
+
+
+# ---------------------------------------------------------------------------
+# Text-to-speech (Kokoro-82M): optional extra, see app/tts.py and
+# requirements-tts.txt.  When the extra is missing the endpoints answer
+# 503 with an install hint instead of crashing at import time.
+# ---------------------------------------------------------------------------
+
+_TTS_INSTALL_HINT = (
+    "TTS extra not installed — run: poetry run python scripts/install_tts.py, "
+    "then restart the app."
+)
+
+
+@app.get("/api/tts/status")
+async def tts_status() -> JSONResponse:
+    """TTS availability + the voice catalog (backs the UI dropdowns)."""
+    return JSONResponse(tts_describe())
+
+
+@app.post("/api/tts/speak")
+async def tts_speak(payload: dict) -> Response:
+    """Render ``text`` to a 24 kHz mono WAV with the requested kokoro voice.
+
+    Body: ``{"text": str, "voice": str, "speed": float}``.  The first
+    request for a language downloads the model weights + voice pack from
+    Hugging Face (English also needs en_core_web_sm), so it can take a
+    while; subsequent requests are fast.  Synthesis is serialized server-side.
+    """
+    if not TTS_AVAILABLE:
+        raise HTTPException(status_code=503, detail=_TTS_INSTALL_HINT)
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Text is empty.")
+    voice = str(payload.get("voice") or "").strip() or DEFAULT_VOICE
+    if voice not in ALL_VOICES:
+        raise HTTPException(status_code=400, detail=f"Unknown voice {voice!r}.")
+    try:
+        speed = float(payload.get("speed") or 1.0)
+    except (TypeError, ValueError):
+        speed = 1.0
+    speed = min(max(speed, 0.5), 2.0)
+    log.info("TTS request: voice=%s chars=%d speed=%.2f", voice, len(text), speed)
+    try:
+        wav = await asyncio.to_thread(synthesize_wav, text, voice, speed)
+    except TTSUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc) or _TTS_INSTALL_HINT) from exc
+    except Exception as exc:  # noqa: BLE001 - surface synthesis errors to the UI
+        log.warning("TTS synthesis failed: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Speech synthesis failed: {exc}") from exc
+    log.info("TTS done: voice=%s -> %d bytes", voice, len(wav))
+    return Response(
+        content=wav,
+        media_type="audio/wav",
+        headers={"Content-Disposition": 'inline; filename="speech.wav"'},
+    )
 
 
 def self_terminate() -> None:

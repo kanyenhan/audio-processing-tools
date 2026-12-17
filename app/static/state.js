@@ -63,6 +63,17 @@ export const customPromptEl = document.getElementById("llm-custom-prompt");
 export const customPromptSubmitBtn = document.getElementById("custom-prompt-submit");
 export const llmStatusEl = document.getElementById("llm-status");
 
+// --- TTS section (Kokoro-82M speech synthesis, inside the advanced panel) ----
+export const ttsTextEl = document.getElementById("tts-text");
+export const ttsLangSel = document.getElementById("tts-language");
+export const ttsVoiceSel = document.getElementById("tts-voice");
+export const ttsSpeedEl = document.getElementById("tts-speed");
+export const ttsSpeedValEl = document.getElementById("tts-speed-val");
+export const ttsSpeakBtn = document.getElementById("tts-speak-btn");
+export const ttsFromTranscriptBtn = document.getElementById("tts-from-transcript-btn");
+export const ttsAudioEl = document.getElementById("tts-audio");
+export const ttsStatusEl = document.getElementById("tts-status");
+
 // --- toast notifications (start / stop transcription) -------------------------------
 export const toastContainer = document.getElementById("toast-container");
 
@@ -90,4 +101,5 @@ export const state = {
   lastStatus: null,     // { level, key|null, literal|null, args }
   lastFileStatus: null, // { key|null, literal|null, cls, args }
   lastLlmStatus: null,  // { key|null, literal|null, cls, args }
+  lastTtsStatus: null,  // { key|null, literal|null, cls, args }
 };

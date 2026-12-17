@@ -1,0 +1,42 @@
+# Optional TTS extra: Kokoro-82M speech synthesis (app/tts.py).
+# Install with:  poetry run python scripts/install_tts.py
+#
+# These deps are deliberately NOT in pyproject.toml: kokoro 0.9.4 /
+# misaki 0.9.4 declare requires-python "<3.13", which blocks resolution on
+# Python 3.14.  scripts/install_tts.py installs this file with pip using
+# --ignore-requires-python, which resolves cleanly on 3.14 (torch ships cp314
+# wheels for macOS arm64 / Linux / Windows; the only sdist-built deps are
+# jieba + docopt, both pure Python).  No brew espeak-ng needed: the
+# espeakng-loader wheel bundles the shared library + voice data.
+#
+# Dependency closure for kokoro + misaki, minus kokoro itself: scripts/
+# install_tts.py installs kokoro==0.9.4 separately with --no-deps, because
+# kokoro 0.9.4 declares "misaki[en]>=0.9.4" and the [en] extra pulls in
+# spacy-curated-transformers, which pins thinc<9.2 -> blis 0.7.x sdists that
+# fail to build on Python 3.14.  Nothing in kokoro/misaki actually imports
+# spacy_curated_transformers (misaki's English G2P uses plain spacy +
+# en_core_web_sm), so skipping it is safe.  Everything kokoro needs at runtime
+# is listed below and resolved normally by pip:
+misaki>=0.9.4          # G2P frontend (addict + regex are its only core deps)
+torch>=2.5             # CPU inference; cp314 wheels on every platform
+spacy>=3.8             # English G2P for misaki (also fetches en_core_web_sm)
+transformers>=5.27.1,<6  # Kokoro's ALBERT backend.  5.x requires tokenizers
+                         # >=0.23.1,<0.24 + huggingface-hub >=2.4,<3 — exactly
+                         # what poetry.lock pins (via faster-whisper).  The old
+                         # 4.57.x cap (tokenizers<=0.23.0, hub<1.0) is re-synced
+                         # away by `poetry install` (start-macos.sh runs it on
+                         # every launch), which broke the import.
+huggingface-hub>=2.4,<3.0  # model + voice-pack download; stays inside the
+                            # range transformers 5.x itself requires
+loguru                 # kokoro logging
+numpy                  # already a main dep; listed for clarity
+regex                  # misaki tokenization
+espeakng-loader>=0.2.4 # bundled espeak-ng lib + data (misaki en/espeak fallback)
+phonemizer-fork>=3.3.2 # espeak-ng phonemization (misaki en)
+num2words              # misaki en number expansion
+cn2an                  # misaki zh number expansion
+jieba                  # misaki zh word segmentation (sdist, pure Python)
+ordered-set            # misaki zh
+pypinyin               # misaki zh pinyin
+pypinyin-dict          # pinyin dictionaries for pypinyin
+addict                 # misaki config dicts

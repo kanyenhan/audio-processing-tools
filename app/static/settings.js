@@ -13,6 +13,7 @@ import { applyLanguage, LANGUAGES } from "./i18n.js";
 import { refreshDynamicStrings, refreshMascotTheme } from "./ui.js";
 import { refreshTranscribeBtn } from "./file-mode.js";
 import { refreshLlmStatus, refreshLlmLanguageOptions } from "./llm.js";
+import { refreshTtsStatus } from "./tts.js";
 
 const THEME_KEY = "whisper-live.theme";
 const LANG_KEY = "whisper-live.lang";
@@ -48,11 +49,12 @@ function setLang(lang, { persist = true } = {}) {
   applyLanguage(lang);
   for (const r of langRadios) r.checked = r.value === lang;
   // Re-render the dynamic strings stored as key+args (status bar, file status,
-  // LLM status, transcript placeholder) and the transcribe button label.
+  // LLM status, TTS status, transcript placeholder) and the transcribe button label.
   refreshDynamicStrings();
   refreshTranscribeBtn();
   refreshLlmStatus();
   refreshLlmLanguageOptions();
+  refreshTtsStatus();
   if (persist) {
     try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
   }

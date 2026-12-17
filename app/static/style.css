@@ -7,6 +7,7 @@
 @import url("css/transcript.css");/* transcript panel, header, body, export, LLM result */
 @import url("css/layout.css");    /* splitter, log console, Logs pill, resize state */
 @import url("css/advanced.css");  /* Advanced side panel (LLM post-processing) */
+@import url("css/tts.css");       /* TTS section inside the advanced panel */
 @import url("css/toast.css");     /* Toast notifications (start / stop transcription) */
 @import url("css/settings.css");  /* Settings gear + theme modal */
 @import url("css/custom-select.css"); /* Custom dropdown component */

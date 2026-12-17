@@ -70,6 +70,8 @@
   .advanced-header, .advanced-body { width: auto; }
   #advanced-panel input[type="text"], #advanced-panel select { font-size: 18px; padding: 12px 14px; min-height: 52px; }
   .advanced-actions button, #custom-prompt-submit { min-height: 44px; }
+  #tts-speak-btn, #tts-from-transcript-btn { min-height: 44px; }
+  #tts-section .advanced-model-row { flex-direction: column; align-items: stretch; } /* stack language + voice selects */
 
   /* Log console */
   #log { font-size: 11px; min-height: 36px; }

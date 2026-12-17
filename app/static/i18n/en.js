@@ -157,6 +157,27 @@ export default {
   llm_label_custom: "Custom prompt",
   llm_empty_response: "(empty response)",
 
+  // TTS section (Kokoro-82M speech synthesis)
+  tts_summary: "Text to speech (Kokoro-82M)",
+  tts_summary_title: "Read text aloud with a Kokoro-82M voice",
+  tts_hint: "The first synthesis downloads the model (~330 MB) and voice packs from Hugging Face. Japanese voices are not included (no Python 3.14 support).",
+  tts_text_label: "Text",
+  tts_text_placeholder: "Type or paste the text to speak…",
+  tts_lang_label: "Language",
+  tts_voice_label: "Voice",
+  tts_speed_label: "Speed",
+  btn_speak: "Speak",
+  btn_use_transcript: "Use transcript",
+  tts_status_unavailable: "TTS is not installed — run: poetry run python scripts/install_tts.py, then restart the app.",
+  tts_import_error: "TTS extra failed to load: {error}",
+  tts_status_empty: "No text to speak.",
+  tts_status_synthesizing: "Synthesizing with {voice}… (the first run downloads the model)",
+  tts_status_done: "Done in {secs}s.",
+  tts_status_failed: "Synthesis failed: {error}",
+  log_tts_action: "TTS: {chars} chars to voice {voice}",
+  log_tts_done: "TTS done ({secs}s)",
+  log_tts_failed: "TTS failed: {error}",
+
   // segment meta line (re-rendered on language change)
   meta_audio: "audio",
 };

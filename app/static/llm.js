@@ -109,7 +109,8 @@ function showLlmOutput(text, label) {
 // Raw transcript text for the LLM: live-mode segments without their meta
 // line and without whisper translation children, or the file-mode continuous
 // paragraph.  Skips the in-flight partial and the empty placeholder.
-function collectTranscriptText() {
+// Exported: tts.js's "Use transcript" button reuses the same source.
+export function collectTranscriptText() {
   const parts = [];
   for (const node of transcriptEl.children) {
     if (node.classList.contains("partial") || node.classList.contains("muted")) continue;
