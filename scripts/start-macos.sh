@@ -123,7 +123,7 @@ poetry run python -m uvicorn app.main:app --host "$HOST" --port "$PORT"
 
 # The app exited (Quit button, Ctrl-C, or the browser window was closed —
 # the app self-terminates a few seconds after its last browser connection
-# drops, see WHISPER_LIVE_DEDICATED in app/main.py): close the browser tab
+# drops, see WHISPER_LIVE_DEDICATED in app/dedicated.py): close the browser tab
 # the app opened, then close this dedicated window.  If the user closed the
 # browser window first, there is simply nothing left to close here.
 # window.close() from the page is blocked by browsers for tabs not opened

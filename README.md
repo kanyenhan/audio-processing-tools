@@ -322,7 +322,7 @@ used from curl or scripts too):
 | --- | --- | --- | --- |
 | `WHISPER_LIVE_TRANSLATE_MODEL` | unset | Model used for the English translation pass when the selected model cannot translate (e.g. `turbo`); lazily loaded, preloaded at session start | `app/transcriber.py` |
 | `WHISPER_LIVE_FAKE_TRANSCRIBER` | unset | `1`/`true` replaces the Whisper model with a scripted fake transcriber — no model download needed (used by the smoke test) | `app/transcriber.py` |
-| `WHISPER_LIVE_DEDICATED` | unset | `1` enables dedicated-window auto-stop: the app `SIGTERM`s itself a few seconds after its last browser connection drops (set by the start scripts) | `app/main.py` |
+| `WHISPER_LIVE_DEDICATED` | unset | `1` enables dedicated-window auto-stop: the app `SIGTERM`s itself a few seconds after its last browser connection drops (set by the start scripts) | `app/dedicated.py` |
 
 ### Tests
 

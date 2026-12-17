@@ -101,7 +101,7 @@ poetry run python -m uvicorn app.main:app --host "$HOST" --port "$PORT"
 
 # The app exited (Quit button, Ctrl-C, or the browser window was closed —
 # the app self-terminates a few seconds after its last browser connection
-# drops, see WHISPER_LIVE_DEDICATED in app/main.py): close this window.
+# drops, see WHISPER_LIVE_DEDICATED in app/dedicated.py): close this window.
 echo
 echo "App stopped. Closing this window in 3 seconds..."
 sleep 3

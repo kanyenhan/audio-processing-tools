@@ -233,22 +233,24 @@ class TranscriptionSession:
         # follows as a {"type": "translation"} message once ready.  The two
         # passes use different model instances, so while large-v3 translates
         # this segment, turbo is already transcribing the next one.
+        if not await self._send(message):
+            return
+        if self.translate and (language or "").lower() != "en":
+            translation = await self._translate_segment(language, segment)
+            if translation:
+                await self._send({"type": "translation", "ts": ts, "text": translation})
+
+    async def _send(self, message: dict) -> bool:
+        """Send a JSON message to the browser; returns False when the send
+        failed — any send failure means the browser is gone, so the session
+        is stopped and no further work is queued."""
         try:
             await self.browser_ws.send_json(message)
         except Exception:  # noqa: BLE001 - any send failure means the browser is gone
             log.info("Browser gone; stopping session")
             self._running = False
-            return
-        if self.translate and (language or "").lower() != "en":
-            translation = await self._translate_segment(language, segment)
-            if translation:
-                try:
-                    await self.browser_ws.send_json(
-                        {"type": "translation", "ts": ts, "text": translation}
-                    )
-                except Exception:  # noqa: BLE001 - any send failure means the browser is gone
-                    log.info("Browser gone; stopping session")
-                    self._running = False
+            return False
+        return True
 
     async def _translate_segment(self, language: str, segment: np.ndarray) -> str | None:
         """Run the translate pass, picking the right model for it.
@@ -330,18 +332,12 @@ async def transcribe_file(
             if not session.is_running:
                 break
             for segment in session.feed_audio(pcm16[i : i + chunk]):
-                pending.append(
-                    asyncio.create_task(session.process_segment(segment), name="transcribe-segment")
-                )
+                pending.append(spawn(session.process_segment(segment), name="transcribe-segment"))
         if session.is_running:
             # Transcribe any utterance still open at end of file.
             remaining = session.flush_remaining()
             if remaining is not None:
-                pending.append(
-                    asyncio.create_task(
-                        session.process_segment(remaining), name="transcribe-segment"
-                    )
-                )
+                pending.append(spawn(session.process_segment(remaining), name="transcribe-segment"))
         # Wait for all segments (and their translations) so file_done is
         # accurate and no transcript message arrives after it.
         if pending:
@@ -357,7 +353,7 @@ async def transcribe_file(
                 # VAD filter dropped across all segments.
                 "words": session.word_count,
                 "transcribe_s": round(time.perf_counter() - t0, 1),
-                "vad_removed_s": round(session._vad_removed_s, 1),
+                "vad_removed_s": round(session.vad_removed_seconds, 1),
             }
         )
         if session.processed_count == 0:
