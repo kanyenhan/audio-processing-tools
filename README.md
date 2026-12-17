@@ -263,8 +263,9 @@ translation) is identical to live mode — only the rendering differs
 
 - Browser → app: `{"type":"start","model":"turbo","language":...}`,
   `{"type":"set_translate","translate":bool}` (the Translate toggle, which
-  can be flipped mid-session), `{"type":"stop"}`, and binary PCM16 frames
-  (~4 KB / ~250 ms chunks).
+  can be flipped mid-session), `{"type":"stop"}` (halts the live session
+  and cancels any in-progress file-mode job — see the file-mode bullet
+  below), and binary PCM16 frames (~4 KB / ~250 ms chunks).
 - App → browser: `{"type":"status", ...}` (`loading_model`, `connected`,
   `processing_file`, `idle`, `disconnected`),
   `{"type":"error"|"warning", ...}`, plus one
@@ -281,7 +282,12 @@ translation) is identical to live mode — only the rendering differs
   uploads via `POST /api/upload`, which returns the temp-file path — and
   receives one `{"type": "file_done", "filename": ..., "duration_s": ...,
   "segments": N}` once the whole file has been processed (the per-utterance
-  messages above keep streaming until then).
+  messages above keep streaming until then).  The **Stop** button sends
+  `{"type":"stop"}`, which cancels the in-flight file job immediately: the
+  server cancels the transcription task at its next await point (a blocking
+  decode/inference already running in a worker thread finishes but its
+  result is discarded), then reports `idle`; the session stays usable, so
+  another `start` + `file` run works right away.
 
 The live/VAD tuning follows
 [Run Local Speech-to-Text Transcription](https://simonlermen.substack.com/p/run-local-speech-to-text-transcription):

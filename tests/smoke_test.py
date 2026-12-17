@@ -312,6 +312,73 @@ async def main():
                         break
                     print("control:", msg)
                 assert got_error, "expected File-not-found error"
+
+                # 2e. file mode stop mid-run: send file then stop back to
+                #     back.  The in-flight job must be cancelled (no
+                #     file_done, idle status instead) and the session must
+                #     still be usable afterwards.
+                await ws.send(json.dumps({"type": "start", "model": "turbo", "language": "en"}))
+                deadline = time.time() + 10
+                connected = False
+                while time.time() < deadline:
+                    msg = json.loads(await asyncio.wait_for(ws.recv(), 10))
+                    if msg.get("type") == "error":
+                        raise AssertionError(msg)
+                    if msg.get("type") == "status" and msg.get("status") == "connected":
+                        connected = True
+                        break
+                assert connected, "expected connected status for stop test"
+
+                await ws.send(json.dumps({"type": "file", "path": wav_path}))
+                await ws.send(json.dumps({"type": "stop"}))
+
+                got_file_done = False
+                got_idle = False
+                deadline = time.time() + 5
+                while time.time() < deadline:
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), 1.0)
+                    except TimeoutError:
+                        continue
+                    msg = json.loads(raw)
+                    print("stop-test control:", msg)
+                    if msg.get("type") == "file_done":
+                        got_file_done = True
+                    elif msg.get("type") == "status" and msg.get("status") == "idle":
+                        got_idle = True
+                assert not got_file_done, "file_done must not arrive after a stop"
+                assert got_idle, "expected idle status after stop"
+
+                # The session must still be usable: a fresh start + file
+                # run completes normally (file_done with >=1 segment).
+                await ws.send(json.dumps({"type": "start", "model": "turbo", "language": "en"}))
+                deadline = time.time() + 10
+                connected = False
+                while time.time() < deadline:
+                    msg = json.loads(await asyncio.wait_for(ws.recv(), 10))
+                    if msg.get("type") == "error":
+                        raise AssertionError(msg)
+                    if msg.get("type") == "status" and msg.get("status") == "connected":
+                        connected = True
+                        break
+                assert connected, "expected connected status after stop"
+
+                await ws.send(json.dumps({"type": "file", "path": wav_path}))
+                file_done = None
+                deadline = time.time() + 20
+                while file_done is None and time.time() < deadline:
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), 1.0)
+                    except TimeoutError:
+                        continue
+                    msg = json.loads(raw)
+                    if msg.get("type") == "file_done":
+                        file_done = msg
+                    elif msg.get("type") == "error":
+                        raise AssertionError(msg)
+                assert file_done is not None, "no file_done after a successful re-run"
+                assert file_done.get("segments", 0) >= 1, "expected >=1 segment on re-run"
+                print("stop-test re-run file_done:", file_done)
             finally:
                 os.unlink(wav_path)
 

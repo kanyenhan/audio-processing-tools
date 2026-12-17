@@ -403,7 +403,8 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
        "translate": bool}
       {"type": "file", "path": "/path/or/upload/audio.mp3",
        "filename": "audio.mp3"}   (file mode; after a successful start)
-      {"type": "stop"}
+      {"type": "stop"}   (halts the live session and cancels any
+                          in-progress file-mode transcription)
       {"type": "set_translate", "translate": bool}
       binary frames (PCM16 16kHz mono audio chunks; live mode)
     App -> browser messages:
@@ -431,6 +432,24 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
     await browser_ws.accept()
     _browser_conns += 1
     session: TranscriptionSession | None = None
+    #: File-mode transcription tasks spawned for this connection.  Only one
+    #: job runs at a time (the server rejects duplicates), but every spawned
+    #: task is kept so a stop can cancel whichever is in flight.
+    file_tasks: list[asyncio.Task] = []
+
+    async def _stop_file_jobs() -> bool:
+        """Cancel any in-progress file-mode transcription (immediate stop).
+
+        Returns True if a job was actually cancelled.
+        """
+        running = [t for t in file_tasks if not t.done()]
+        file_tasks.clear()
+        for t in running:
+            t.cancel()
+        if running:
+            await asyncio.gather(*running, return_exceptions=True)
+        return bool(running)
+
     log.info("Browser connected")
     try:
         while True:
@@ -452,6 +471,8 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
             mtype = data.get("type")
 
             if mtype == "start":
+                # A fresh start supersedes any file job still in flight.
+                await _stop_file_jobs()
                 if session is not None:
                     await session.stop()
                     session = None
@@ -492,14 +513,20 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
                 filename = str(data.get("filename") or Path(path).name)
                 # Run in its own task so further messages (stop, set_translate)
                 # are still served while the file is being processed.
-                spawn(
-                    transcribe_file(browser_ws, session, path, filename),
-                    name="transcribe-file",
+                file_tasks[:] = [t for t in file_tasks if not t.done()]
+                file_tasks.append(
+                    spawn(
+                        transcribe_file(browser_ws, session, path, filename),
+                        name="transcribe-file",
+                    )
                 )
 
             elif mtype == "stop":
+                stopped_file = await _stop_file_jobs()
                 if session is not None:
-                    await session.stop()
+                    # A file-mode stop halts immediately: skip flushing the
+                    # segmenter buffer (a live stop keeps the flush).
+                    await session.stop(flush_buffer=not stopped_file)
                     session = None
                 await browser_ws.send_json(
                     {"type": "status", "status": "idle", "message": "Stopped"}
@@ -513,6 +540,7 @@ async def browser_ws_endpoint(browser_ws: WebSocket) -> None:
     except Exception as exc:  # noqa: BLE001
         log.warning("Browser websocket error: %s", exc)
     finally:
+        await _stop_file_jobs()
         if session is not None:
             await session.stop()
         _browser_conns -= 1

@@ -27,8 +27,8 @@
 /* Live: Start/Stop together span 50% of the page (25% each) */
 #live-panel { width: 50%; }
 #live-panel button { flex: 1; }
-/* File: Transcribe spans 25% of the page */
-#transcribe-panel { width: 25%; }
+/* File: Transcribe/Stop together span 50% of the page (25% each) */
+#transcribe-panel { width: 50%; }
 #transcribe-panel button { flex: 1; }
 
 /* File location bar (file mode only) */

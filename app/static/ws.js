@@ -19,7 +19,7 @@ import { stopAudio } from "./audio.js";
 import { showToast } from "./toast.js";
 import { t } from "./i18n.js";
 
-function resolveConnected() {
+export function resolveConnected() {
   if (state.connectedWaiter) {
     const w = state.connectedWaiter;
     state.connectedWaiter = null;

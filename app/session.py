@@ -145,17 +145,23 @@ class TranscriptionSession:
         self._running = True
         self._task = asyncio.create_task(self._loop())
 
-    async def stop(self) -> None:
+    async def stop(self, flush_buffer: bool = True) -> None:
+        """Cancel the listener task and, by default, flush any remaining utterance.
+
+        ``flush_buffer=False`` skips the trailing flush — used for an
+        immediate file-mode stop, where no further output is expected.
+        """
         self._running = False
         if self._task and not self._task.done():
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
         self._task = None
-        # Transcribe any utterance still in the segmenter's buffer.
-        remaining = self.flush_remaining()
-        if remaining is not None:
-            spawn(self.process_segment(remaining), name="transcribe-segment")
+        if flush_buffer:
+            # Transcribe any utterance still in the segmenter's buffer.
+            remaining = self.flush_remaining()
+            if remaining is not None:
+                spawn(self.process_segment(remaining), name="transcribe-segment")
 
     async def _loop(self) -> None:
         """Keeps the session alive until stopped."""

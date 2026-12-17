@@ -34,6 +34,7 @@ export const filePathEl = document.getElementById("file-path");
 export const fileInput = document.getElementById("file-input");
 export const browseBtn = document.getElementById("browse-btn");
 export const transcribeBtn = document.getElementById("transcribe-btn");
+export const fileStopBtn = document.getElementById("file-stop-btn");
 export const fileStatusEl = document.getElementById("file-status");
 
 // --- transcript panel ------------------------------------------------------------

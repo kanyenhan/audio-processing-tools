@@ -98,6 +98,7 @@ export default {
   file_status_transcribing: "Transcribing {filename}…",
   file_status_failed: "Failed — see log.",
   file_status_wait: "Wait for the current file to finish (or press Stop).",
+  file_status_stopped: "Stopped.",
   file_done_status: "{filename}: {segments} segment(s) · {duration} audio",
   summary_words: "{count} words",
   summary_transcribe_time: "transcription time {time}",

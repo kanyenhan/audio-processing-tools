@@ -17,20 +17,25 @@ import {
   fileInput,
   browseBtn,
   transcribeBtn,
+  fileStopBtn,
 } from "./state.js";
-import { log, resetTranscript, setFileStatus, setStatus, setMascotActive } from "./ui.js";
-import { ensureWsOpen, sendCmd, sendCmdIfOpen } from "./ws.js";
+import { log, playMascotDone, resetTranscript, setFileStatus, setStatus, setMascotActive } from "./ui.js";
+import { ensureWsOpen, resolveConnected, sendCmd, sendCmdIfOpen } from "./ws.js";
 import { stopAll } from "./live-mode.js";
 import { showToast } from "./toast.js";
 import { t } from "./i18n.js";
 
 let selectedFile = null; // File object picked via Browse
+// Bumped on every start/stop so a startFileTranscript still awaiting
+// upload/connection can detect it was superseded and bail out.
+let fileRunId = 0;
 
 export function setBusyControls(busy) {
   state.fileBusy = busy;
   modelSelect.disabled = busy;
   langSelect.disabled = busy;
   transcribeBtn.disabled = busy;
+  fileStopBtn.disabled = !busy;
   browseBtn.disabled = busy;
   filePathEl.disabled = busy;
   transcribeBtn.textContent = t(busy ? "btn_processing" : "btn_transcribe");
@@ -42,6 +47,7 @@ export function refreshTranscribeBtn() {
 
 async function startFileTranscript() {
   if (state.fileBusy) return;
+  const runId = ++fileRunId;
   let path = filePathEl.value.trim();
   let filename = path ? path.split("/").pop() : null;
 
@@ -64,11 +70,13 @@ async function startFileTranscript() {
       const res = await fetch("/api/upload", { method: "POST", body: form });
       if (!res.ok) throw new Error(`Upload failed (HTTP ${res.status})`);
       const uploaded = await res.json();
+      if (runId !== fileRunId) return; // stopped while uploading
       path = uploaded.path;
       filename = uploaded.filename;
     }
 
     await ensureWsOpen();
+    if (runId !== fileRunId) return; // stopped while connecting
     const connected = new Promise((resolve) => { state.connectedWaiter = resolve; });
     sendCmd({
       type: "start",
@@ -77,7 +85,7 @@ async function startFileTranscript() {
       translate: translateChk.checked,
     });
     await connected;
-    if (!state.fileBusy) return; // an error arrived; already handled
+    if (runId !== fileRunId || !state.fileBusy) return; // stopped or errored; already handled
 
     showToast(t("toast_transcribing", { filename }), "start");
 
@@ -115,6 +123,7 @@ function setMode(mode) {
     selectedFile = null;
     filePathEl.value = "";
     transcribeBtn.disabled = true;
+    fileStopBtn.disabled = true;
     setFileStatus("");
   } else if (state.running) {
     // A live mic session can't share the session with a file run.
@@ -140,4 +149,23 @@ filePathEl.addEventListener("input", () => {
   fileInput.value = "";
   transcribeBtn.disabled = state.fileBusy || !filePathEl.value.trim();
 });
+// Immediate stop for file mode: cancels the in-progress transcription on
+// the server (the same {type:"stop"} command live mode uses) and resets
+// the UI.  Mirrors live-mode's stopAll for a clean stop.
+function stopFileTranscript() {
+  if (!state.fileBusy) return;
+  fileRunId++; // invalidate any in-flight startFileTranscript
+  state.fileBusy = false;
+  setBusyControls(false);
+  // Release a startFileTranscript still awaiting "connected" so it can
+  // see it was invalidated and bail out instead of hanging forever.
+  resolveConnected();
+  sendCmdIfOpen({ type: "stop" });
+  setStatus("idle", "status_idle");
+  playMascotDone();
+  showToast(t("toast_stopped"), "stop");
+  setFileStatus("file_status_stopped", "warn");
+}
+
 transcribeBtn.addEventListener("click", startFileTranscript);
+fileStopBtn.addEventListener("click", stopFileTranscript);
