@@ -169,6 +169,20 @@
         </div>
         <div class="advanced-body">
           <label class="field">
+            <span data-i18n="llm_provider_label">Provider</span>
+            <select id="llm-provider">
+              <option value="custom" data-i18n="provider_custom">Custom (local OpenAI-compatible)</option>
+              <option value="gemini" data-i18n="provider_gemini">Google Gemini</option>
+              <option value="openai" data-i18n="provider_openai">OpenAI (ChatGPT)</option>
+              <option value="claude" data-i18n="provider_claude">Anthropic Claude</option>
+            </select>
+          </label>
+          <label class="field" id="llm-apikey-field">
+            <span id="llm-apikey-label" data-i18n="llm_apikey_label">API key</span>
+            <input type="password" id="llm-api-key" data-i18n-placeholder="llm_apikey_placeholder"
+                   placeholder="Paste your API token…" spellcheck="false" autocomplete="off" />
+          </label>
+          <label class="field" id="llm-url-field">
             <span data-i18n="llm_url_label">LLM API URL (OpenAI-compatible)</span>
             <input type="text" id="llm-url" value="http://127.0.0.1:1234/v1" spellcheck="false" />
           </label>

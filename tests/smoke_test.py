@@ -64,7 +64,7 @@ def frame_chunks(pcm: bytes, chunk: int = 4096):
         yield pcm[i : i + chunk]
 
 
-async def test_dedicated_close_stops_app():
+async def check_dedicated_close_stops_app():
     """Dedicated mode (WHISPER_LIVE_DEDICATED=1, as set by the start
     scripts): when the last browser connection closes, the app must stop
     itself within the grace period, and a reconnect within the grace
@@ -398,7 +398,7 @@ async def main():
 
         # 5. dedicated mode: closing the (last) browser connection stops the
         #    app, as if the dedicated browser window had been closed.
-        await test_dedicated_close_stops_app()
+        await check_dedicated_close_stops_app()
 
         print("\nSMOKE TEST PASSED" if ok else "\nSMOKE TEST FAILED (see errors)")
         sys.exit(0 if ok else 1)

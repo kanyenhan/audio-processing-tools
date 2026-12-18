@@ -1,5 +1,6 @@
 // Advanced panel: LLM post-processing of the transcript (summarize /
-// translate / custom prompt) via a local OpenAI-compatible server.
+// translate / custom prompt) via the selected provider — a local
+// OpenAI-compatible server, Google Gemini, OpenAI or Anthropic Claude.
 // Calls go through the app's /api/llm/* proxy endpoints (no CORS).
 
 import {
@@ -8,7 +9,11 @@ import {
   advancedBtn,
   advancedPanel,
   advancedCloseBtn,
+  llmProviderSel,
   llmUrlEl,
+  llmUrlField,
+  llmApiKeyEl,
+  llmApiKeyLabel,
   llmModelSel,
   llmLangSel,
   llmFetchModelsBtn,
@@ -25,10 +30,32 @@ import { load, save } from "./storage.js";
 import { createStatusLine } from "./status-line.js";
 import { t } from "./i18n.js";
 
+const LLM_PROVIDER_KEY = "whisper-live.llm-provider";
 const LLM_URL_KEY = "whisper-live.llm-url";
+// The custom (local) provider keeps the historical model key; cloud providers
+// get one per provider so switching back and forth never loses a key/model.
 const LLM_MODEL_KEY = "whisper-live.llm-model";
 const LLM_LANG_KEY = "whisper-live.llm-language";
 let llmBusy = false;
+
+const PROVIDERS = ["custom", "gemini", "openai", "claude"];
+const apiKeyKey = (provider) => `whisper-live.llm-api-key.${provider}`;
+const modelKey = (provider) =>
+  provider === "custom" ? LLM_MODEL_KEY : `whisper-live.llm-model.${provider}`;
+
+// Cloud providers seed the model dropdown with a few known model ids so a
+// run works right after entering the API key; "Fetch models" replaces the
+// list with the provider's authoritative one.
+const DEFAULT_MODELS = {
+  gemini: ["gemini-2.5-flash", "gemini-2.5-pro"],
+  openai: ["gpt-4o-mini", "gpt-4o"],
+  claude: ["claude-sonnet-4-5", "claude-3-5-haiku-latest"],
+};
+
+function currentProvider() {
+  const v = llmProviderSel.value;
+  return PROVIDERS.includes(v) ? v : "custom";
+}
 
 // The advanced panel's language dropdown must offer exactly the same
 // options as the main page's #language select — copy them once at startup
@@ -53,6 +80,53 @@ if (savedLang && llmLangSel.querySelector(`option[value="${savedLang}"]`)) {
   llmLangSel.value = savedLang;
   refreshCustomSelect(llmLangSel);
 }
+const savedProvider = load(LLM_PROVIDER_KEY);
+if (savedProvider && PROVIDERS.includes(savedProvider)) {
+  llmProviderSel.value = savedProvider;
+  refreshCustomSelect(llmProviderSel);
+}
+
+// Provider-dependent field wiring: the URL field only applies to the custom
+// (local OpenAI-compatible) provider; the API-key label says whether a key
+// is required; the model dropdown is re-seeded per provider.
+function applyProviderFields() {
+  const provider = currentProvider();
+  const isCustom = provider === "custom";
+  llmUrlField.hidden = !isCustom;
+  const labelKey = isCustom ? "llm_apikey_optional" : "llm_apikey_label";
+  llmApiKeyLabel.dataset.i18n = labelKey;
+  llmApiKeyLabel.textContent = t(labelKey);
+  const phKey = isCustom ? "llm_apikey_placeholder_optional" : "llm_apikey_placeholder";
+  llmApiKeyEl.dataset.i18nPlaceholder = phKey;
+  llmApiKeyEl.placeholder = t(phKey);
+  llmApiKeyEl.value = load(apiKeyKey(provider)) || "";
+  seedModelsForProvider(provider);
+}
+
+// Custom models live on the user's own server, so the dropdown starts from
+// the "fetch first" placeholder; cloud providers start from a few known ids.
+function seedModelsForProvider(provider) {
+  if (provider === "custom") {
+    fillSelect(llmModelSel, [{ value: "", text: t("opt_fetch_models") }]);
+    return;
+  }
+  const defaults = DEFAULT_MODELS[provider] || [];
+  fillSelect(llmModelSel, defaults.map((id) => ({ value: id, text: id })));
+  const saved = load(modelKey(provider));
+  if (saved && defaults.includes(saved)) {
+    llmModelSel.value = saved;
+    refreshCustomSelect(llmModelSel);
+  }
+}
+
+llmProviderSel.addEventListener("change", () => {
+  save(LLM_PROVIDER_KEY, currentProvider());
+  applyProviderFields();
+});
+llmApiKeyEl.addEventListener("change", () => {
+  save(apiKeyKey(currentProvider()), llmApiKeyEl.value.trim());
+});
+applyProviderFields();
 
 function setAdvancedOpen(open) {
   advancedPanel.classList.toggle("open", open);
@@ -118,16 +192,33 @@ export function collectTranscriptText() {
 }
 
 async function fetchLlmModels() {
+  const provider = currentProvider();
   const url = llmUrlEl.value.trim();
-  if (!url) {
+  const apiKey = llmApiKeyEl.value.trim();
+  if (provider === "custom" && !url) {
     setLlmStatus("llm_status_enter_url", "warn");
     return;
   }
-  save(LLM_URL_KEY, url);
+  if (provider !== "custom" && !apiKey) {
+    setLlmStatus("llm_status_enter_api_key", "warn");
+    return;
+  }
+  if (provider === "custom") save(LLM_URL_KEY, url);
+  save(apiKeyKey(provider), apiKey);
   llmFetchModelsBtn.disabled = true;
   setLlmStatus("llm_status_fetching");
   try {
-    const res = await fetch("/api/llm/models?url=" + encodeURIComponent(url));
+    // POST (not GET) so the API key travels in the body, never in the URL
+    // or the server's access log.
+    const res = await fetch("/api/llm/models", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        provider,
+        url: provider === "custom" ? url : "",
+        api_key: apiKey,
+      }),
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);
     const models = data.models || [];
@@ -137,13 +228,13 @@ async function fetchLlmModels() {
       return; // finally still runs (button re-enabled)
     }
     fillSelect(llmModelSel, models.map((id) => ({ value: id, text: id })));
-    const savedModel = load(LLM_MODEL_KEY);
+    const savedModel = load(modelKey(provider));
     if (savedModel && models.includes(savedModel)) {
       llmModelSel.value = savedModel;
       refreshCustomSelect(llmModelSel);
     }
     setLlmStatus("llm_status_models", "", { count: models.length });
-    log(t("log_llm_fetched", { count: models.length, url }));
+    log(t("log_llm_fetched", { count: models.length, url: provider === "custom" ? url : provider }));
   } catch (err) {
     setLlmStatus("llm_status_fetch_failed", "err", { error: err.message });
     log(t("log_llm_fetch_failed", { error: err.message }), "err");
@@ -157,12 +248,20 @@ async function fetchLlmModels() {
 // together with the transcript.
 async function runLlmAction(action, customPrompt) {
   if (llmBusy) return;
+  const provider = currentProvider();
   const url = llmUrlEl.value.trim();
+  const apiKey = llmApiKeyEl.value.trim();
   const model = llmModelSel.value;
-  if (!url) {
+  if (provider === "custom" && !url) {
     setLlmStatus("llm_status_enter_url", "warn");
     return;
   }
+  if (provider !== "custom" && !apiKey) {
+    setLlmStatus("llm_status_enter_api_key", "warn");
+    return;
+  }
+  if (provider === "custom") save(LLM_URL_KEY, url);
+  save(apiKeyKey(provider), apiKey);
   if (!model) {
     setLlmStatus("llm_status_pick_model", "warn");
     return;
@@ -186,14 +285,14 @@ async function runLlmAction(action, customPrompt) {
     : action === "translate" ? "llm_verb_translate"
     : "llm_verb_custom";
   setLlmStatus("llm_status_running", "", { verb: verbKey, model });
-  log(t("log_llm_action", { action, chars: text.length, model, url }));
+  log(t("log_llm_action", { action, chars: text.length, model, url: provider === "custom" ? url : provider }));
   const started = Date.now();
   try {
     const res = await fetch("/api/llm/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        url, model, action, text,
+        provider, url, api_key: apiKey, model, action, text,
         language: llmLangSel.value,
         prompt: customPrompt,
       }),
@@ -276,6 +375,6 @@ customPromptEl.addEventListener("input", clearPresetActive);
 
 llmFetchModelsBtn.addEventListener("click", fetchLlmModels);
 llmModelSel.addEventListener("change", () => {
-  if (llmModelSel.value) save(LLM_MODEL_KEY, llmModelSel.value);
+  if (llmModelSel.value) save(modelKey(currentProvider()), llmModelSel.value);
 });
 llmLangSel.addEventListener("change", () => save(LLM_LANG_KEY, llmLangSel.value));

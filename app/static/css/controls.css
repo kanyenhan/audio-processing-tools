@@ -53,6 +53,7 @@
 
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field > span { font-size: 12px; color: var(--muted); }
+.field[hidden] { display: none; } /* display:flex above would override the UA [hidden] rule */
 /* Translate-to-English: styled slide toggle (real checkbox underneath) */
 .field.toggle { flex-direction: row; align-items: center; gap: 10px; padding-bottom: 10px; }
 .field.toggle > span { font-size: 14px; color: var(--text); white-space: nowrap; }

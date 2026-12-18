@@ -33,8 +33,9 @@ filter actually dropped audio).
 ![File mode](docs/images/file-mode.png)
 
 **Advanced (LLM post-processing)** — the slide-out panel sends the transcript
-to an OpenAI-compatible server; the summary appears in a collapsible block
-below the transcript.
+to an LLM provider (local OpenAI-compatible server, Google Gemini, OpenAI or
+Anthropic Claude); the summary appears in a collapsible block below the
+transcript.
 
 ![Advanced LLM panel](docs/images/llm-panel.png)
 
@@ -93,13 +94,16 @@ below the transcript.
   no browser is connected anymore and stops itself a few seconds later
   (see "Dedicated window" below)
 - **Advanced** panel (header, left of Quit): slide-out panel that sends the
-  transcript to a local OpenAI-compatible LLM (e.g. LM Studio at
-  `http://127.0.0.1:1234/v1`) - enter the server URL, fetch its model list,
-  pick a model, choose the **output language** (the same options as the main
-  page's Language dropdown; for Summarize, auto means the language of the
-  transcription, for Translate it means English), then Summarize or Translate
-  the transcript; the reply appears in a collapsible **LLM result** block
-  below the transcript
+  transcript to an LLM provider — pick one from the **Provider** dropdown:
+  a local OpenAI-compatible server (e.g. LM Studio at `http://127.0.0.1:1234/v1`,
+  which needs no API key), **Google Gemini**, **OpenAI** or **Anthropic
+  Claude** (the three cloud providers require an API key, stored per provider
+  in `localStorage` and sent only in POST bodies, never in URLs or server
+  logs). Fetch the model list, pick a model, choose the **output language**
+  (the same options as the main page's Language dropdown; for Summarize,
+  auto means the language of the transcription, for Translate it means
+  English), then Summarize or Translate the transcript; the reply appears in
+  a collapsible **LLM result** block below the transcript
   - A collapsible **Custom prompt** section sends your own instruction
     verbatim as the system prompt (it fully replaces the built-in one, so
     you control the output language too); one-click preset buttons
@@ -309,8 +313,8 @@ used from curl or scripts too):
 | --- | --- |
 | `GET /` | Serves the web UI |
 | `POST /api/upload` | Multipart audio upload for file mode; returns `{"path": ..., "filename": ...}` (the browser then sends `{"type":"file","path":...}` over `/ws`) |
-| `GET /api/llm/models?url=<base>` | Proxies the LLM server's OpenAI-compatible `/models` endpoint; returns `{"models": [...]}` |
-| `POST /api/llm/run` | Body `{"url", "model", "action", "text", "language", "prompt"}` → `{"action", "model", "text"}`; `action` is `summarize`, `translate` or `custom` (custom requires `prompt`) |
+| `POST /api/llm/models` | Body `{"provider", "url", "api_key"}` — proxies the provider's model-list endpoint (custom/OpenAI/Claude: OpenAI-compatible `/models`; Gemini: `models/` list filtered to `generateContent`); returns `{"models": [...]}`. POST (not GET) so API keys never hit the access log |
+| `POST /api/llm/run` | Body `{"provider", "url", "api_key", "model", "action", "text", "language", "prompt"}` → `{"action", "model", "text"}`; `provider` is `custom`, `gemini`, `openai` or `claude` (`url` only used by `custom`); `action` is `summarize`, `translate` or `custom` (custom requires `prompt`) |
 | `GET /api/tts/status` | Optional TTS extra: availability + voice catalog (`{"available": bool, "error", "sample_rate", "default_voice", "languages": [{"code", "label", "voices"}]}`) |
 | `POST /api/tts/speak` | Body `{"text", "voice", "speed"}` → `audio/wav` (24 kHz mono); 503 when the extra is not installed |
 | `POST /api/quit` | Graceful shutdown (same as `Ctrl-C`; returns `{"status": "quitting"}`) |

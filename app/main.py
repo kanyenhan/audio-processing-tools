@@ -50,9 +50,15 @@ from .file_audio import UPLOAD_DIR, sweep_uploads
 from .llm import (
     LLM_LANGUAGES,
     LLMAction,
+    build_chat_request,
+    build_models_request,
+    extract_models,
+    extract_reply_text,
     http_json,
+    llm_error_message,
     llm_prompt,
-    normalize_llm_base_url,
+    normalize_provider,
+    require_api_key,
 )
 from .session import TranscriptionSession, spawn, transcribe_file
 from .transcriber import (
@@ -104,34 +110,43 @@ async def upload_file(file: UploadFile = File(...)) -> JSONResponse:
 
 # ---------------------------------------------------------------------------
 # Advanced: LLM post-processing of the transcript (summarize / translate)
-# via any local OpenAI-compatible server (e.g. LM Studio at 127.0.0.1:1234).
-# The app proxies the calls so the browser never makes cross-origin requests
-# to the LLM server (no CORS concerns) and the UI stays single-origin.
-# Helpers live in app.llm.
+# via the provider selected in the panel: a local OpenAI-compatible server
+# (e.g. LM Studio at 127.0.0.1:1234), Google Gemini, OpenAI or Anthropic
+# Claude.  The app proxies the calls so the browser never makes cross-origin
+# requests to the LLM provider (no CORS concerns) and the UI stays
+# single-origin.  Helpers live in app.llm.
 # ---------------------------------------------------------------------------
 
 
-@app.get("/api/llm/models")
-async def llm_models(url: str) -> JSONResponse:
-    """Proxy the OpenAI-compatible ``/models`` endpoint of a local LLM
-    server so the UI can offer its models as a drop-down."""
-    base = normalize_llm_base_url(url)
+@app.post("/api/llm/models")
+async def llm_models(payload: dict) -> JSONResponse:
+    """Proxy the selected provider's model-list endpoint so the UI can offer
+    its models as a drop-down.  Body: {"provider", "url", "api_key"} —
+    "url" applies to the custom (local OpenAI-compatible) provider only.
+    The key travels in the request body (not the query string) so it never
+    reaches the access log."""
+    provider = normalize_provider(str(payload.get("provider") or "custom"))
+    api_key = str(payload.get("api_key") or "").strip()
+    require_api_key(provider, api_key)
+    url, headers = build_models_request(provider, str(payload.get("url") or ""), api_key)
     try:
-        data = await asyncio.to_thread(http_json, "GET", f"{base}/models")
+        data = await asyncio.to_thread(http_json, "GET", url, None, 30.0, headers)
     except Exception as exc:
         raise HTTPException(
-            status_code=502, detail=f"Cannot reach LLM server at {base}: {exc}"
+            status_code=502, detail=f"Cannot fetch the model list: {llm_error_message(exc)}"
         ) from exc
-    models = [str(m.get("id")) for m in data.get("data", []) if m.get("id")]
-    log.info("LLM models from %s: %d", base, len(models))
+    models = extract_models(provider, data)
+    log.info("LLM model list (%s): %d models", provider, len(models))
     return JSONResponse({"models": models})
 
 
 @app.post("/api/llm/run")
 async def llm_run(payload: dict) -> JSONResponse:
-    """Send the transcript to the local LLM with a summarize/translate
-    prompt and return its reply.  Generous timeout: a local large model
-    can take minutes to generate."""
+    """Send the transcript to the selected LLM provider (custom local /
+    Gemini / OpenAI / Claude) with a summarize/translate/custom prompt and
+    return its reply.  Body: {"provider", "url", "api_key", "model",
+    "action", "text", "language", "prompt"}.  Generous timeout: a large
+    model can take minutes to generate."""
     action = str(payload.get("action") or "").strip()
     model = str(payload.get("model") or "").strip()
     text = str(payload.get("text") or "").strip()
@@ -143,6 +158,9 @@ async def llm_run(payload: dict) -> JSONResponse:
         )
     # Validated above; narrow to the Literal type for llm_prompt.
     action = cast(LLMAction, action)
+    provider = normalize_provider(str(payload.get("provider") or "custom"))
+    api_key = str(payload.get("api_key") or "").strip()
+    require_api_key(provider, api_key)
     custom_prompt = str(payload.get("prompt") or "").strip()
     if action == "custom" and not custom_prompt:
         raise HTTPException(status_code=400, detail="Missing custom prompt.")
@@ -152,30 +170,26 @@ async def llm_run(payload: dict) -> JSONResponse:
         raise HTTPException(status_code=400, detail="Missing LLM model.")
     if not text:
         raise HTTPException(status_code=400, detail="Transcript is empty.")
-    base = normalize_llm_base_url(str(payload.get("url") or ""))
-    body = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": llm_prompt(action, language, custom_prompt)},
-            {"role": "user", "content": f"Transcription:\n{text}"},
-        ],
-        "temperature": 0.3,
-        "stream": False,
-    }
+    url, headers, body = build_chat_request(
+        provider,
+        str(payload.get("url") or ""),
+        api_key,
+        model,
+        llm_prompt(action, language, custom_prompt),
+        f"Transcription:\n{text}",
+        0.3,
+    )
     try:
-        data = await asyncio.to_thread(http_json, "POST", f"{base}/chat/completions", body, 600.0)
+        data = await asyncio.to_thread(http_json, "POST", url, body, 600.0, headers)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"LLM request failed: {exc}") from exc
-    try:
-        result_text = data["choices"][0]["message"]["content"] or ""
-    except (KeyError, IndexError, TypeError):
         raise HTTPException(
-            status_code=502, detail=f"Unexpected LLM response: {str(data)[:200]}"
-        ) from None
+            status_code=502, detail=f"LLM request failed: {llm_error_message(exc)}"
+        ) from exc
+    result_text = extract_reply_text(provider, data)
     log.info(
         "LLM %s via %s/%s (lang=%s): %d chars in, %d out",
         action,
-        base,
+        provider,
         model,
         language,
         len(text),
